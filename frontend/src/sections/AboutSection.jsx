@@ -1,6 +1,7 @@
 import { CheckCircle2, Eye, Layers, Target } from 'lucide-react';
 import { ABOUT_CONTENT } from '../data/siteData';
 import { SectionHeader } from '../components/SectionHeader';
+import { Reveal } from '../components/Reveal';
 
 export function AboutSection() {
   return (
@@ -12,7 +13,8 @@ export function AboutSection() {
           subtitle="Permanent campus ecosystem uniting students across every department to research, design, engineer, and launch impactful ideas."
         />
 
-        <div className="about-grid">
+        <Reveal>
+          <div className="about-grid">
           <div className="about-story">
             <div className="card">
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', marginBottom: '0.8rem' }}>
@@ -46,7 +48,9 @@ export function AboutSection() {
             </div>
           </div>
         </div>
+        </Reveal>
 
+        <Reveal delayMs={100}>
         <div style={{ marginTop: '2.5rem' }}>
           <h3 style={{ fontSize: '1.3rem', marginBottom: '1rem' }}>Core Objectives</h3>
           <div className="objectives-grid">
@@ -58,6 +62,7 @@ export function AboutSection() {
             ))}
           </div>
         </div>
+        </Reveal>
       </div>
     </section>
   );

@@ -1,18 +1,42 @@
+import { useState } from 'react';
 import { ShieldCheck, UserCircle2 } from 'lucide-react';
 import { TEAM_GROUPS } from '../data/siteData';
 import { SectionHeader } from '../components/SectionHeader';
 
 export function TeamSection() {
+  const [selectedGroup, setSelectedGroup] = useState('All Roles');
+  const groupNames = ['All Roles', ...TEAM_GROUPS.map((g) => g.groupName)];
+
+  const visibleGroups =
+    selectedGroup === 'All Roles'
+      ? TEAM_GROUPS
+      : TEAM_GROUPS.filter((g) => g.groupName === selectedGroup);
+
   return (
     <section id="team" className="section section-alt">
       <div className="container">
         <SectionHeader
           eyebrow="Our Team"
           title="Leadership &amp; Interdisciplinary Structure"
-          subtitle="Editable role directory for faculty coordinators, student leadership, domain leads, and general members. Replace placeholders with official names."
+          subtitle="Editable role directory for faculty coordinators, student leadership, domain leads, and general members. Filter by group below."
         />
 
-        {TEAM_GROUPS.map((group) => (
+        <div className="filter-tabs" role="tablist" aria-label="Filter team roles">
+          {groupNames.map((name) => (
+            <button
+              key={name}
+              type="button"
+              role="tab"
+              aria-selected={selectedGroup === name}
+              className={`filter-tab ${selectedGroup === name ? 'filter-tab--active' : ''}`}
+              onClick={() => setSelectedGroup(name)}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+
+        {visibleGroups.map((group) => (
           <div key={group.groupName} className="team-group">
             <h3 className="team-group__title">
               <ShieldCheck size={19} color="#38bdf8" aria-hidden="true" />
@@ -21,7 +45,7 @@ export function TeamSection() {
 
             <div className="grid-3">
               {group.members.map((member, index) => (
-                <article key={`${group.groupName}-${member.role}-${index}`} className="card">
+                <article key={`${group.groupName}-${member.role}-${index}`} className="card card--interactive">
                   <div className="team-avatar">
                     <UserCircle2 size={28} aria-hidden="true" />
                   </div>
