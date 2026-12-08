@@ -1,17 +1,26 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight, ArrowUp, Menu, X } from 'lucide-react';
+import { ArrowRight, ArrowUp, Compass, LayoutDashboard, Menu, X } from 'lucide-react';
 import { CLUB_INFO, NAV_LINKS } from '../data/siteData';
 import innoLogo from '../assets/innosphere-logo.jpg';
 import gnuEmblem from '../assets/gnu-emblem.png';
 
-export function Navbar() {
+const UNIVERSE_LINKS = [
+  { label: 'Universe', href: '#home' },
+  { label: 'Past', href: '#past' },
+  { label: 'Present', href: '#present' },
+  { label: 'Future', href: '#future' },
+  { label: 'Special', href: '#special-research' },
+  ...NAV_LINKS.filter((l) => l.href !== '#home'),
+];
+
+export function Navbar({ viewMode, onChangeViewMode, onNavigateSection }) {
   const [scrolled, setScrolled] = useState(false);
   const [scrollProgress, setScrollProgress] = useState(0);
   const [activeSection, setActiveSection] = useState('#home');
   const [mobileOpen, setMobileOpen] = useState(false);
 
   useEffect(() => {
-    const sectionIds = NAV_LINKS.map((link) => link.href.slice(1));
+    const sectionIds = UNIVERSE_LINKS.map((link) => link.href.slice(1));
 
     const onScroll = () => {
       const y = window.scrollY;
@@ -33,10 +42,14 @@ export function Navbar() {
     onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
-  }, []);
+  }, [viewMode]);
 
-  const handleLinkClick = () => {
+  const handleLinkClick = (e, href) => {
     setMobileOpen(false);
+    if (viewMode !== 'universe') {
+      e.preventDefault();
+      onNavigateSection?.(href.slice(1));
+    }
   };
 
   return (
@@ -49,13 +62,18 @@ export function Navbar() {
 
       <header className={`navbar ${scrolled ? 'navbar--scrolled' : ''}`}>
         <div className="container navbar__inner">
-          <a href="#home" className="navbar__brand" aria-label={`${CLUB_INFO.name} Home`}>
+          <a
+            href="#home"
+            className="navbar__brand"
+            aria-label="ResearchVerse Home"
+            onClick={(e) => handleLinkClick(e, '#home')}
+          >
             <img
               src={innoLogo}
               alt="UICSA InnoSphere Logo"
               className="brand-logo-img"
             />
-            <span>{CLUB_INFO.name}</span>
+            <span>RESEARCHVERSE</span>
             <img
               src={gnuEmblem}
               alt="Guru Nanak University Emblem"
@@ -65,11 +83,16 @@ export function Navbar() {
           </a>
 
           <nav className="navbar__links" aria-label="Primary Navigation">
-            {NAV_LINKS.map((item) => (
+            {UNIVERSE_LINKS.slice(0, 7).map((item) => (
               <a
                 key={item.href}
                 href={item.href}
-                className={`navbar__link ${activeSection === item.href ? 'navbar__link--active' : ''}`}
+                onClick={(e) => handleLinkClick(e, item.href)}
+                className={`navbar__link ${
+                  viewMode === 'universe' && activeSection === item.href
+                    ? 'navbar__link--active'
+                    : ''
+                }`}
               >
                 {item.label}
               </a>
@@ -77,8 +100,29 @@ export function Navbar() {
           </nav>
 
           <div className="navbar__actions">
-            <a href="#join" className="btn btn--primary btn--sm">
-              Join Us <ArrowRight size={15} />
+            <button
+              type="button"
+              className={`btn btn--sm ${viewMode === 'platform' ? 'btn--primary' : 'btn--secondary'}`}
+              onClick={() =>
+                onChangeViewMode?.(viewMode === 'platform' ? 'universe' : 'platform')
+              }
+            >
+              {viewMode === 'platform' ? (
+                <>
+                  <Compass size={15} /> 2.5D Universe
+                </>
+              ) : (
+                <>
+                  <LayoutDashboard size={15} /> Dashboard
+                </>
+              )}
+            </button>
+            <a
+              href="#join"
+              className="btn btn--primary btn--sm"
+              onClick={(e) => handleLinkClick(e, '#join')}
+            >
+              Join {CLUB_INFO.name} <ArrowRight size={15} />
             </a>
           </div>
 
@@ -95,24 +139,27 @@ export function Navbar() {
 
         {mobileOpen && (
           <nav className="mobile-menu" aria-label="Mobile Navigation">
-            {NAV_LINKS.map((item) => (
+            <button
+              type="button"
+              className="btn btn--primary"
+              style={{ marginBottom: '0.5rem' }}
+              onClick={() => {
+                setMobileOpen(false);
+                onChangeViewMode?.(viewMode === 'platform' ? 'universe' : 'platform');
+              }}
+            >
+              {viewMode === 'platform' ? 'Switch to 2.5D Universe' : 'Open ResearchVerse Dashboard'}
+            </button>
+            {UNIVERSE_LINKS.map((item) => (
               <a
                 key={item.href}
                 href={item.href}
                 className="mobile-menu__link"
-                onClick={handleLinkClick}
+                onClick={(e) => handleLinkClick(e, item.href)}
               >
                 {item.label}
               </a>
             ))}
-            <a
-              href="#join"
-              className="btn btn--primary"
-              style={{ marginTop: '0.5rem' }}
-              onClick={handleLinkClick}
-            >
-              Join Us <ArrowRight size={16} />
-            </a>
           </nav>
         )}
       </header>

@@ -1,15 +1,20 @@
 :root {
-  /* Core Palette: Dark Navy, Electric Blue, White, Light Grey */
-  --bg-primary: #050b18;
-  --bg-secondary: #0a142c;
-  --bg-surface: #0f1c3a;
-  --bg-surface-elevated: #14254c;
-  --bg-glass: rgba(10, 20, 44, 0.78);
+  /* Core Palette: ResearchVerse Midnight Navy, Electric Blue, Violet & Cyan */
+  --bg-primary: #030712;
+  --bg-secondary: #070e23;
+  --bg-surface: #0c1736;
+  --bg-surface-elevated: #12214b;
+  --bg-glass: rgba(8, 15, 38, 0.72);
+  --bg-glass-strong: rgba(10, 18, 46, 0.88);
 
   --accent-primary: #2563eb;
   --accent-electric: #3b82f6;
   --accent-cyan: #38bdf8;
+  --accent-violet: #7c3aed;
+  --accent-purple: #a855f7;
+  --accent-gold: #f59e0b;
   --accent-glow: rgba(56, 189, 248, 0.25);
+  --accent-violet-glow: rgba(139, 92, 246, 0.28);
 
   --text-primary: #f8fafc;
   --text-secondary: #cbd5e1;
@@ -18,25 +23,29 @@
 
   --border-subtle: rgba(148, 163, 184, 0.14);
   --border-accent: rgba(56, 189, 248, 0.35);
+  --border-violet: rgba(168, 85, 247, 0.32);
 
   --status-success: #22c55e;
   --status-error: #f87171;
   --status-warning: #fbbf24;
 
   /* Gradients */
-  --gradient-hero: radial-gradient(circle at 20% 20%, rgba(37, 99, 235, 0.22), transparent 45%),
-    radial-gradient(circle at 80% 15%, rgba(56, 189, 248, 0.16), transparent 40%),
-    linear-gradient(180deg, #050b18 0%, #081228 100%);
-  --gradient-text: linear-gradient(135deg, #ffffff 0%, #93c5fd 52%, #38bdf8 100%);
-  --gradient-button: linear-gradient(135deg, #2563eb 0%, #0ea5e9 100%);
-  --gradient-card: linear-gradient(160deg, rgba(20, 37, 76, 0.72) 0%, rgba(10, 20, 44, 0.9) 100%);
+  --gradient-hero: radial-gradient(circle at 18% 20%, rgba(124, 58, 237, 0.22), transparent 45%),
+    radial-gradient(circle at 82% 15%, rgba(56, 189, 248, 0.18), transparent 42%),
+    linear-gradient(180deg, #030712 0%, #070e23 100%);
+  --gradient-text: linear-gradient(135deg, #ffffff 0%, #93c5fd 45%, #38bdf8 75%, #c084fc 100%);
+  --gradient-button: linear-gradient(135deg, #2563eb 0%, #7c3aed 55%, #0ea5e9 100%);
+  --gradient-card: linear-gradient(160deg, rgba(16, 28, 64, 0.72) 0%, rgba(7, 14, 35, 0.92) 100%);
+  --gradient-past: radial-gradient(circle at 60% 35%, rgba(245, 158, 11, 0.18), transparent 55%);
+  --gradient-present: radial-gradient(circle at 50% 40%, rgba(56, 189, 248, 0.18), transparent 55%);
+  --gradient-future: radial-gradient(circle at 45% 35%, rgba(168, 85, 247, 0.22), transparent 55%);
 
   /* Typography */
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-display: 'Space Grotesk', 'Inter', sans-serif;
 
   /* Spacing & Layout */
-  --container-max: 1200px;
+  --container-max: 1240px;
   --section-pad-y: 5.5rem;
   --radius-sm: 8px;
   --radius-md: 14px;
@@ -44,10 +53,12 @@
   --radius-pill: 999px;
 
   /* Shadows */
-  --shadow-card: 0 12px 32px rgba(2, 6, 23, 0.45);
-  --shadow-glow: 0 10px 30px rgba(37, 99, 235, 0.32);
+  --shadow-card: 0 14px 36px rgba(2, 6, 23, 0.55);
+  --shadow-glow: 0 10px 30px rgba(59, 130, 246, 0.32);
+  --shadow-violet: 0 12px 34px rgba(124, 58, 237, 0.3);
 
   /* Transitions */
   --transition-fast: 180ms cubic-bezier(0.22, 1, 0.36, 1);
   --transition-base: 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  --transition-cinema: 650ms cubic-bezier(0.16, 1, 0.3, 1);
 }
