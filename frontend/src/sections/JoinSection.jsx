@@ -3,6 +3,7 @@ import { CheckCircle2, Send, Sparkles } from 'lucide-react';
 import { DOMAINS } from '../data/siteData';
 import { submitMembershipApplication } from '../services/membershipService';
 import { SectionHeader } from '../components/SectionHeader';
+import { Reveal } from '../components/Reveal';
 
 const INITIAL_FORM = {
   fullName: '',
@@ -13,6 +14,15 @@ const INITIAL_FORM = {
   preferredDomain: '',
   motivation: '',
 };
+
+const SUGGESTED_SKILLS = [
+  'Python',
+  'React',
+  'UI/UX Design',
+  'Research Writing',
+  'Robotics & IoT',
+  'Product Strategy',
+];
 
 const YEAR_OPTIONS = [
   '1st Year (Undergraduate)',
@@ -79,6 +89,23 @@ export function JoinSection({ preferredDomain, onPreferredDomainChange }) {
     }
   };
 
+  const handleSkillToggle = (skill) => {
+    const existing = form.skills
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    const hasSkill = existing.some((s) => s.toLowerCase() === skill.toLowerCase());
+    const nextSkills = hasSkill
+      ? existing.filter((s) => s.toLowerCase() !== skill.toLowerCase())
+      : [...existing, skill];
+
+    setForm((prev) => ({ ...prev, skills: nextSkills.join(', ') }));
+    if (errors.skills) {
+      setErrors((prev) => ({ ...prev, skills: '' }));
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setSubmitError('');
@@ -114,6 +141,7 @@ export function JoinSection({ preferredDomain, onPreferredDomainChange }) {
   return (
     <section id="join" className="section">
       <div className="container">
+        <Reveal>
         <div className="join-layout">
           <div>
             <SectionHeader
@@ -269,13 +297,45 @@ export function JoinSection({ preferredDomain, onPreferredDomainChange }) {
                       value={form.skills}
                       onChange={handleChange}
                     />
+                    <div className="tag-list" style={{ marginTop: '0.35rem' }}>
+                      {SUGGESTED_SKILLS.map((skill) => {
+                        const isSelected = form.skills
+                          .toLowerCase()
+                          .split(',')
+                          .map((s) => s.trim())
+                          .includes(skill.toLowerCase());
+                        return (
+                          <button
+                            key={skill}
+                            type="button"
+                            className={`skill-chip ${isSelected ? 'skill-chip--selected' : ''}`}
+                            onClick={() => handleSkillToggle(skill)}
+                          >
+                            {isSelected ? `✓ ${skill}` : `+ ${skill}`}
+                          </button>
+                        );
+                      })}
+                    </div>
                     {errors.skills && <span className="form-error">{errors.skills}</span>}
                   </div>
 
                   <div className="form-field form-field--full">
-                    <label htmlFor="motivation" className="form-label">
-                      Why do you want to join? *
-                    </label>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <label htmlFor="motivation" className="form-label">
+                        Why do you want to join? *
+                      </label>
+                      <span
+                        style={{
+                          fontSize: '0.76rem',
+                          color:
+                            form.motivation.trim().length >= 15
+                              ? 'var(--status-success)'
+                              : 'var(--text-muted)',
+                        }}
+                      >
+                        {form.motivation.trim().length} / 15 min chars
+                      </span>
+                    </div>
                     <textarea
                       id="motivation"
                       name="motivation"
@@ -308,6 +368,7 @@ export function JoinSection({ preferredDomain, onPreferredDomainChange }) {
             )}
           </div>
         </div>
+        </Reveal>
       </div>
     </section>
   );

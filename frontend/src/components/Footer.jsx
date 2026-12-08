@@ -1,5 +1,6 @@
-import { Orbit } from 'lucide-react';
 import { CLUB_INFO, CONTACT_INFO, NAV_LINKS } from '../data/siteData';
+import innoLogo from '../assets/innosphere-logo.jpg';
+import gnuFullLogo from '../assets/gnu-full-logo.jpg';
 
 const CURRENT_YEAR = new Date().getFullYear();
 
@@ -11,15 +12,27 @@ export function Footer() {
         <div className="footer__grid">
           <div>
             <a href="#home" className="navbar__brand">
-              <span className="navbar__logo">
-                <Orbit size={19} />
-              </span>
+              <img
+                src={innoLogo}
+                alt="UICSA InnoSphere Logo"
+                className="brand-logo-img"
+              />
               <span>{CLUB_INFO.name}</span>
             </a>
+            <p className="footer__desc" style={{ color: 'var(--accent-cyan)', fontWeight: 500 }}>
+              🔬 UICSA InnoSphere – Research &amp; Innovation Club 💡
+            </p>
             <p className="footer__desc">
               {CLUB_INFO.tagline} {CLUB_INFO.supportingText} An interdisciplinary college club
               welcoming students from all departments.
             </p>
+            <div className="university-banner-pill" style={{ marginTop: '1rem' }}>
+              <img
+                src={gnuFullLogo}
+                alt="Guru Nanak University Hyderabad - Empowering Youth"
+                className="university-banner-img"
+              />
+            </div>
           </div>
 
           <div>

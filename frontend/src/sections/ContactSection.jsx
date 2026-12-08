@@ -1,10 +1,22 @@
 import { useState } from 'react';
-import { Bell, ChevronDown, Globe, Mail, MapPin, Clock } from 'lucide-react';
+import { Bell, Check, ChevronDown, Clock, Copy, Globe, Mail, MapPin } from 'lucide-react';
 import { ANNOUNCEMENTS, CONTACT_INFO, FAQS } from '../data/siteData';
 import { SectionHeader } from '../components/SectionHeader';
+import { Reveal } from '../components/Reveal';
 
 export function ContactSection() {
   const [openFaqIndex, setOpenFaqIndex] = useState(0);
+  const [copiedEmail, setCopiedEmail] = useState(false);
+
+  const handleCopyEmail = async () => {
+    try {
+      await navigator.clipboard.writeText(CONTACT_INFO.email);
+      setCopiedEmail(true);
+      setTimeout(() => setCopiedEmail(false), 1800);
+    } catch {
+      setCopiedEmail(false);
+    }
+  };
 
   return (
     <section id="contact" className="section section-alt">
@@ -15,6 +27,7 @@ export function ContactSection() {
           subtitle="Official contact placeholders, social channels, club announcements, and answers to common questions."
         />
 
+        <Reveal>
         <div className="contact-grid">
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
             <div className="card">
@@ -24,6 +37,10 @@ export function ContactSection() {
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.7rem', color: 'var(--text-secondary)' }}>
                   <Mail size={18} color="#38bdf8" aria-hidden="true" />
                   <span>{CONTACT_INFO.email}</span>
+                  <button type="button" className="copy-btn" onClick={handleCopyEmail}>
+                    {copiedEmail ? <Check size={13} /> : <Copy size={13} />}
+                    <span>{copiedEmail ? 'Copied' : 'Copy'}</span>
+                  </button>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.7rem', color: 'var(--text-secondary)' }}>
                   <MapPin size={18} color="#38bdf8" aria-hidden="true" />
@@ -106,6 +123,7 @@ export function ContactSection() {
             </div>
           </div>
         </div>
+        </Reveal>
       </div>
     </section>
   );

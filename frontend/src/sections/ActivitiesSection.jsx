@@ -2,6 +2,7 @@ import { CalendarClock } from 'lucide-react';
 import { ACTIVITIES } from '../data/siteData';
 import { IconResolver } from '../components/IconResolver';
 import { SectionHeader } from '../components/SectionHeader';
+import { Reveal } from '../components/Reveal';
 
 export function ActivitiesSection() {
   return (
@@ -14,8 +15,9 @@ export function ActivitiesSection() {
         />
 
         <div className="grid-3">
-          {ACTIVITIES.map((activity) => (
-            <article key={activity.id} className="card card--interactive">
+          {ACTIVITIES.map((activity, index) => (
+            <Reveal key={activity.id} delayMs={index * 60}>
+            <article className="card card--interactive">
               <div className="icon-box">
                 <IconResolver name={activity.icon} size={22} />
               </div>
@@ -39,6 +41,7 @@ export function ActivitiesSection() {
                 <span>{activity.cadence}</span>
               </div>
             </article>
+            </Reveal>
           ))}
         </div>
       </div>
