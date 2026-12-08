@@ -23,6 +23,9 @@ import {
   INITIAL_TOPICS,
 } from './data/researchData';
 import {
+  addDiscussionReplyOnServer,
+  addFeedCommentOnServer,
+  addQuestionContributionOnServer,
   createDiscussionOnServer,
   createEventOnServer,
   createSubmission,
@@ -32,6 +35,8 @@ import {
   loadPersistedState,
   reviewSubmissionOnServer,
   savePersistedState,
+  toggleFeedBookmarkOnServer,
+  toggleFeedLikeOnServer,
 } from './services/researchService';
 
 const UniverseCanvas = lazy(() =>
@@ -80,9 +85,11 @@ export default function App() {
       if (!active || !data?.ok) return;
       setBackendConnected(true);
       if (data.submissions?.length) setSubmissions(data.submissions);
-      if (data.topics?.length) setTopics((prev) => [...data.topics, ...prev.filter((p) => !data.topics.some((t) => t.id === p.id))]);
-      if (data.discussions?.length) setDiscussions((prev) => [...data.discussions, ...prev.filter((p) => !data.discussions.some((d) => d.id === p.id))]);
-      if (data.events?.length) setEvents((prev) => [...data.events, ...prev.filter((p) => !data.events.some((e) => e.id === p.id))]);
+      if (data.topics?.length) setTopics(data.topics);
+      if (data.questions?.length) setQuestions(data.questions);
+      if (data.feedItems?.length) setFeedItems(data.feedItems);
+      if (data.discussions?.length) setDiscussions(data.discussions);
+      if (data.events?.length) setEvents(data.events);
     });
     return () => {
       active = false;
@@ -121,20 +128,22 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleToggleLike = (id) => {
+  const handleToggleLike = async (id) => {
     setFeedItems((prev) =>
       prev.map((item) => (item.id === id ? { ...item, likes: item.likes + 1 } : item))
     );
+    await toggleFeedLikeOnServer(id);
   };
 
-  const handleToggleBookmark = (id) => {
+  const handleToggleBookmark = async (id) => {
     setFeedItems((prev) =>
       prev.map((item) => (item.id === id ? { ...item, bookmarks: item.bookmarks + 1 } : item))
     );
     showToast('Saved to bookmarks');
+    await toggleFeedBookmarkOnServer(id);
   };
 
-  const handleAddFeedComment = (id, text) => {
+  const handleAddFeedComment = async (id, text) => {
     setFeedItems((prev) =>
       prev.map((item) =>
         item.id === id
@@ -142,6 +151,7 @@ export default function App() {
           : item
       )
     );
+    await addFeedCommentOnServer({ id, author: currentUser.name, text });
   };
 
   const handleShareItem = async (item) => {
@@ -158,7 +168,7 @@ export default function App() {
     }
   };
 
-  const handleAddQuestionContribution = (questionId, text) => {
+  const handleAddQuestionContribution = async (questionId, text) => {
     setQuestions((prev) =>
       prev.map((q) =>
         q.id === questionId
@@ -166,6 +176,7 @@ export default function App() {
           : q
       )
     );
+    await addQuestionContributionOnServer({ questionId, author: currentUser.name, text });
   };
 
   const handleCreateDiscussion = async (payload) => {
@@ -184,7 +195,7 @@ export default function App() {
     showToast('Discussion thread published');
   };
 
-  const handleAddDiscussionReply = (threadId, text) => {
+  const handleAddDiscussionReply = async (threadId, text) => {
     setDiscussions((prev) =>
       prev.map((d) =>
         d.id === threadId
@@ -192,6 +203,7 @@ export default function App() {
           : d
       )
     );
+    await addDiscussionReplyOnServer({ threadId, author: currentUser.name, text });
   };
 
   const handleSubmitWork = async (payload) => {
