@@ -354,6 +354,13 @@ export default function App() {
           </main>
         ) : (
           <main>
+            <Suspense
+              fallback={
+                <div style={{ padding: '7rem 2rem', textAlign: 'center', color: 'var(--text-secondary)' }}>
+                  Loading ResearchVerse Dashboard...
+                </div>
+              }
+            >
             <ResearchDashboard
               activeTab={platformTab}
               onSelectTab={setPlatformTab}
@@ -496,6 +503,7 @@ export default function App() {
                 />
               )}
             </ResearchDashboard>
+            </Suspense>
           </main>
         )}
 
