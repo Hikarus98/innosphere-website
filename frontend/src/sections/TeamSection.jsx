@@ -1,0 +1,44 @@
+import { ShieldCheck, UserCircle2 } from 'lucide-react';
+import { TEAM_GROUPS } from '../data/siteData';
+import { SectionHeader } from '../components/SectionHeader';
+
+export function TeamSection() {
+  return (
+    <section id="team" className="section section-alt">
+      <div className="container">
+        <SectionHeader
+          eyebrow="Our Team"
+          title="Leadership &amp; Interdisciplinary Structure"
+          subtitle="Editable role directory for faculty coordinators, student leadership, domain leads, and general members. Replace placeholders with official names."
+        />
+
+        {TEAM_GROUPS.map((group) => (
+          <div key={group.groupName} className="team-group">
+            <h3 className="team-group__title">
+              <ShieldCheck size={19} color="#38bdf8" aria-hidden="true" />
+              <span>{group.groupName}</span>
+            </h3>
+
+            <div className="grid-3">
+              {group.members.map((member, index) => (
+                <article key={`${group.groupName}-${member.role}-${index}`} className="card">
+                  <div className="team-avatar">
+                    <UserCircle2 size={28} aria-hidden="true" />
+                  </div>
+                  <span className="badge badge--placeholder" style={{ marginBottom: '0.65rem' }}>
+                    {member.role}
+                  </span>
+                  <h4 style={{ fontSize: '1.08rem', marginBottom: '0.25rem' }}>{member.name}</h4>
+                  <p style={{ color: 'var(--accent-cyan)', fontSize: '0.86rem', marginBottom: '0.45rem' }}>
+                    {member.department}
+                  </p>
+                  <p style={{ color: 'var(--text-muted)', fontSize: '0.88rem' }}>{member.note}</p>
+                </article>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}

@@ -1,0 +1,64 @@
+import { CheckCircle2, Eye, Layers, Target } from 'lucide-react';
+import { ABOUT_CONTENT } from '../data/siteData';
+import { SectionHeader } from '../components/SectionHeader';
+
+export function AboutSection() {
+  return (
+    <section id="about" className="section section-alt">
+      <div className="container">
+        <SectionHeader
+          eyebrow="About Us"
+          title="An Interdisciplinary Hub for Curious Builders"
+          subtitle="Permanent campus ecosystem uniting students across every department to research, design, engineer, and launch impactful ideas."
+        />
+
+        <div className="about-grid">
+          <div className="about-story">
+            <div className="card">
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', marginBottom: '0.8rem' }}>
+                <Layers size={20} color="#38bdf8" />
+                <h3 style={{ fontSize: '1.18rem' }}>Our Interdisciplinary Identity</h3>
+              </div>
+              <p style={{ marginBottom: '0.9rem' }}>{ABOUT_CONTENT.overview}</p>
+              <p>{ABOUT_CONTENT.interdisciplinary}</p>
+            </div>
+          </div>
+
+          <div className="about-cards">
+            <div className="card">
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', marginBottom: '0.65rem' }}>
+                <Eye size={20} color="#38bdf8" />
+                <h3 style={{ fontSize: '1.15rem' }}>Our Vision</h3>
+              </div>
+              <p style={{ color: 'var(--text-secondary)', fontSize: '0.96rem' }}>
+                {ABOUT_CONTENT.vision}
+              </p>
+            </div>
+
+            <div className="card">
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', marginBottom: '0.65rem' }}>
+                <Target size={20} color="#38bdf8" />
+                <h3 style={{ fontSize: '1.15rem' }}>Our Mission</h3>
+              </div>
+              <p style={{ color: 'var(--text-secondary)', fontSize: '0.96rem' }}>
+                {ABOUT_CONTENT.mission}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div style={{ marginTop: '2.5rem' }}>
+          <h3 style={{ fontSize: '1.3rem', marginBottom: '1rem' }}>Core Objectives</h3>
+          <div className="objectives-grid">
+            {ABOUT_CONTENT.objectives.map((objective) => (
+              <div key={objective} className="card objective-item">
+                <CheckCircle2 size={20} className="objective-item__icon" />
+                <p style={{ color: 'var(--text-secondary)', fontSize: '0.94rem' }}>{objective}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
