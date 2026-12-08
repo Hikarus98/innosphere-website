@@ -56,6 +56,11 @@ export default function App() {
   const [submissionDefaultType, setSubmissionDefaultType] = useState('Research Paper');
   const [globalSearch, setGlobalSearch] = useState('');
   const [scrollProgress, setScrollProgress] = useState(0);
+  const [scenePreset, setScenePreset] = useState('observatory');
+  const [videoUrl, setVideoUrl] = useState(
+    'https://svs.gsfc.nasa.gov/vis/a030000/a030800/a030805/hgast-3840x2160p30.mp4'
+  );
+  const [soundEnabled, setSoundEnabled] = useState(true);
   const [toastMessage, setToastMessage] = useState('');
 
   const [currentUser, setCurrentUser] = useState(persisted?.currentUser || DEFAULT_USER);
@@ -251,13 +256,21 @@ export default function App() {
     <>
       {viewMode === 'universe' && (
         <Suspense fallback={<div className="universe-fallback-bg" aria-hidden="true" />}>
-          <UniverseCanvas corridorRef={corridorRef} onProgressChange={setScrollProgress} />
+          <UniverseCanvas
+            corridorRef={corridorRef}
+            onProgressChange={setScrollProgress}
+            scenePreset={scenePreset}
+            videoUrl={videoUrl}
+            soundEnabled={soundEnabled}
+          />
         </Suspense>
       )}
 
       <div className="universe-shell">
         <Navbar
           viewMode={viewMode}
+          soundEnabled={soundEnabled}
+          onToggleSound={() => setSoundEnabled((prev) => !prev)}
           onChangeViewMode={(mode) => {
             setViewMode(mode);
             window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -292,6 +305,18 @@ export default function App() {
             <UniverseCorridor
               corridorRef={corridorRef}
               activeProgress={scrollProgress}
+              scenePreset={scenePreset}
+              videoUrl={videoUrl}
+              onChangePreset={setScenePreset}
+              onSelectVideoUrl={(url) => {
+                setVideoUrl(url);
+                showToast(url ? 'Playing 3D space video backdrop' : 'Cleared video backdrop');
+              }}
+              onSelectVideoFile={(file) => {
+                const url = URL.createObjectURL(file);
+                setVideoUrl(url);
+                showToast(`Loaded video: ${file.name}`);
+              }}
               onEnterPlatform={() => {
                 setPlatformTab('dashboard');
                 setViewMode('platform');

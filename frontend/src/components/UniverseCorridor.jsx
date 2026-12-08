@@ -91,9 +91,39 @@ const SPECIAL_DISCOVERIES = [
   },
 ];
 
+const SCENE_PRESETS = [
+  { id: 'observatory', label: '1. Space Observatory' },
+  { id: 'neural', label: '2. Neural Lattice' },
+  { id: 'corridor', label: '3. Museum Corridor' },
+  { id: 'warp', label: '4. Cosmic Warp' },
+];
+
+const PLAYABLE_VIDEOS = [
+  {
+    id: 'galaxy-traverse',
+    label: 'Video A: Galaxy Traverse 3D',
+    url: 'https://svs.gsfc.nasa.gov/vis/a030000/a031000/a031025/galaxy_traverse-1920x1080.mp4',
+  },
+  {
+    id: 'hubble-flight',
+    label: 'Video B: Hubble Space Flight',
+    url: 'https://svs.gsfc.nasa.gov/vis/a030000/a030800/a030805/hgast-3840x2160p30.mp4',
+  },
+  {
+    id: 'galaxy-collision',
+    label: 'Video C: Milky Way Collision',
+    url: 'https://svs.gsfc.nasa.gov/vis/a030000/a030900/a030955/mw_m31_m33_a-b-3840x2160.mp4',
+  },
+];
+
 export function UniverseCorridor({
   corridorRef,
   activeProgress,
+  scenePreset = 'observatory',
+  videoUrl = '',
+  onChangePreset,
+  onSelectVideoUrl,
+  onSelectVideoFile,
   onEnterPlatform,
   onExploreEra,
   onOpenSpecial,
@@ -197,13 +227,53 @@ export function UniverseCorridor({
                 </div>
               </div>
 
-              <div className="hero-3d-hud" aria-label="Scroll progress">
+              <div className="hero-3d-hud" aria-label="Scroll progress" style={{ marginBottom: '1.15rem' }}>
                 <span>Scroll to travel through time</span>
                 <div className="hero-3d-hud__bar">
                   <div
                     className="hero-3d-hud__fill"
                     style={{ width: `${Math.round(activeProgress * 100)}%` }}
                   />
+                </div>
+              </div>
+
+              <div aria-label="3D Background Style Switcher">
+                <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.08em', display: 'block', marginBottom: '0.45rem' }}>
+                  Live 3D Background Preview (Click to Switch)
+                </span>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem', alignItems: 'center' }}>
+                  {SCENE_PRESETS.map((preset) => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      className={`btn btn--sm ${scenePreset === preset.id ? 'btn--primary' : 'btn--secondary'}`}
+                      onClick={() => onChangePreset?.(preset.id)}
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                  {PLAYABLE_VIDEOS.map((vid) => (
+                    <button
+                      key={vid.id}
+                      type="button"
+                      className={`btn btn--sm ${videoUrl === vid.url ? 'btn--primary' : 'btn--secondary'}`}
+                      onClick={() => onSelectVideoUrl?.(videoUrl === vid.url ? '' : vid.url)}
+                    >
+                      {vid.label}
+                    </button>
+                  ))}
+                  <label className="btn btn--secondary btn--sm" style={{ cursor: 'pointer' }}>
+                    + Load .MP4 Video
+                    <input
+                      type="file"
+                      accept="video/mp4,video/webm"
+                      style={{ display: 'none' }}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) onSelectVideoFile?.(file);
+                      }}
+                    />
+                  </label>
                 </div>
               </div>
             </div>

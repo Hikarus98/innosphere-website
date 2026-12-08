@@ -55,7 +55,9 @@ export class LightingManager {
     if (this.scene.fog) {
       this.scene.fog.color.copy(this._cFog);
     }
-    this.scene.background.copy(this._cFog);
+    if (this.scene.background) {
+      this.scene.background.copy(this._cFog);
+    }
     this.keyLight.color.copy(this._cKey);
     this.fillLight.color.copy(this._cFill);
     this.ambient.color.copy(this._cAmb);

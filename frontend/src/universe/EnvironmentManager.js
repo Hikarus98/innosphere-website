@@ -26,6 +26,7 @@ export class EnvironmentManager {
     this.parallaxLayers = new ParallaxLayers(sceneManager.scene, {
       isMobile: this.isMobile,
       reducedMotion: this.reducedMotion,
+      preset: options.preset ?? 'observatory',
     });
 
     this.scrollProgress = 0;
@@ -39,6 +40,10 @@ export class EnvironmentManager {
   setScrollProgress(progress) {
     this.scrollProgress = Math.max(0, Math.min(1, progress));
     this.cameraController.setScrollProgress(this.scrollProgress);
+  }
+
+  setPreset(preset) {
+    this.parallaxLayers.setPreset(preset);
   }
 
   setPointer(normX, normY) {

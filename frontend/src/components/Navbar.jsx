@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight, ArrowUp, Compass, LayoutDashboard, Menu, X } from 'lucide-react';
+import { ArrowRight, ArrowUp, Compass, LayoutDashboard, Menu, Volume2, VolumeX, X } from 'lucide-react';
 import { CLUB_INFO, NAV_LINKS } from '../data/siteData';
 import innoLogo from '../assets/innosphere-logo.jpg';
 import gnuEmblem from '../assets/gnu-emblem.png';
@@ -13,7 +13,13 @@ const UNIVERSE_LINKS = [
   ...NAV_LINKS.filter((l) => l.href !== '#home'),
 ];
 
-export function Navbar({ viewMode, onChangeViewMode, onNavigateSection }) {
+export function Navbar({
+  viewMode,
+  onChangeViewMode,
+  onNavigateSection,
+  soundEnabled = true,
+  onToggleSound,
+}) {
   const [scrolled, setScrolled] = useState(false);
   const [scrollProgress, setScrollProgress] = useState(0);
   const [activeSection, setActiveSection] = useState('#home');
@@ -100,6 +106,15 @@ export function Navbar({ viewMode, onChangeViewMode, onNavigateSection }) {
           </nav>
 
           <div className="navbar__actions">
+            <button
+              type="button"
+              className="btn btn--secondary btn--sm"
+              aria-label={soundEnabled ? 'Mute sound effects' : 'Enable sound effects'}
+              title={soundEnabled ? 'Sound Effects On' : 'Sound Effects Muted'}
+              onClick={onToggleSound}
+            >
+              {soundEnabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
+            </button>
             <button
               type="button"
               className={`btn btn--sm ${viewMode === 'platform' ? 'btn--primary' : 'btn--secondary'}`}
