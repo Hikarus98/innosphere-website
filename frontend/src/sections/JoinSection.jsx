@@ -127,7 +127,11 @@ export function JoinSection({ preferredDomain, onPreferredDomainChange }) {
         skills: currentForm.skills.trim(),
         motivation: currentForm.motivation.trim(),
       });
-      setSubmitResult(response);
+      setSubmitResult({
+        referenceId: response.referenceId,
+        fullName: currentForm.fullName.trim(),
+        preferredDomain: currentForm.preferredDomain,
+      });
       setForm(INITIAL_FORM);
       onPreferredDomainChange?.('');
       setErrors({});
@@ -174,12 +178,11 @@ export function JoinSection({ preferredDomain, onPreferredDomainChange }) {
                   <h3 style={{ fontSize: '1.2rem' }}>Application Recorded</h3>
                 </div>
                 <p style={{ color: 'var(--text-secondary)', marginBottom: '0.75rem' }}>
-                  Thank you, <strong>{submitResult.data.fullName}</strong>! Your registration for{' '}
-                  <strong>{submitResult.data.preferredDomain}</strong> has been validated.
+                  Thank you, <strong>{submitResult.fullName}</strong>! Your registration for{' '}
+                  <strong>{submitResult.preferredDomain}</strong> was saved.
                 </p>
                 <p style={{ color: 'var(--text-muted)', fontSize: '0.88rem', marginBottom: '1.15rem' }}>
-                  Reference ID: <code>{submitResult.referenceId}</code> (Local preview mode — ready to
-                  connect to your club backend API).
+                  Reference ID: <code>{submitResult.referenceId}</code>.
                 </p>
                 <button
                   type="button"
