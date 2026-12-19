@@ -36,6 +36,7 @@ export function ResearchDashboard({
   onSelectTab,
   currentUser,
   onToggleRole,
+  backendConnected,
   topics,
   feedItems,
   events,
@@ -107,9 +108,9 @@ export function ResearchDashboard({
               type="button"
               className="btn btn--secondary btn--sm"
               onClick={onToggleRole}
-              title="Preview Member vs Admin workspace role (backend enforces real RBAC)"
+              title={currentUser.role === 'admin' ? 'Sign out of administrator session' : 'Sign in as an administrator'}
             >
-              Role: {currentUser.role === 'admin' ? 'Admin' : 'Member'}
+              {currentUser.role === 'admin' ? 'Admin · Sign out' : 'Admin login'}
             </button>
 
             <div style={{ position: 'relative' }}>
@@ -260,7 +261,7 @@ export function ResearchDashboard({
               <div className="rv-stat-card">
                 <div className="rv-stat-card__label">Backend Analytics</div>
                 <div className="rv-stat-card__value" style={{ fontSize: '1rem', color: 'var(--text-muted)' }}>
-                  {discussions.length} threads (local)
+                  {backendConnected ? 'Connected' : 'Offline'}
                 </div>
               </div>
             </div>

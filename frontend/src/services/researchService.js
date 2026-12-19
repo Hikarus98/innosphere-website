@@ -1,161 +1,77 @@
-/**
- * ResearchVerse Service Layer
- * Connects to `/api/*` backend endpoints with local-storage fallback when offline.
- */
-
-const STORAGE_KEY = 'researchverse_local_state_v1';
-
+/** Production uses Vercel + Supabase; Vite dev retains the SQLite Express API. */
+const STORAGE_KEY='researchverse_local_state_v1';
+const LOCAL_TOKEN='researchverse_dev_admin_token';
+const dev=import.meta.env.DEV;
 export function loadPersistedState() {
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
+  try {return JSON.parse(localStorage.getItem(STORAGE_KEY)||'null');}catch{return null;}
 }
-
 export function savePersistedState(state) {
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-  } catch {
-    // Ignore storage quota errors in restricted browsing modes
-  }
+  try {localStorage.setItem(STORAGE_KEY,JSON.stringify(state));}catch{}
 }
-
-export function assertAdminRole(user) {
-  if (!user || user.role !== 'admin') {
-    throw new Error('Unauthorized: Administrator privileges are required on the server.');
+function localToken(){try{return sessionStorage.getItem(LOCAL_TOKEN)||'';}catch{return '';}}
+function setLocalToken(value){try{if(value)sessionStorage.setItem(LOCAL_TOKEN,value);else sessionStorage.removeItem(LOCAL_TOKEN);}catch{}}
+async function request(action,{body,localPath,localMethod,read=false,form}={}) {
+  const url=dev&&localPath?localPath:read&&['state','team','health'].includes(action)?'/api/'+action:'/api/research?action='+encodeURIComponent(action);
+  const method=read?'GET':dev&&localMethod?localMethod:'POST';
+  const headers={};
+  if(dev&&localToken()) headers['x-admin-token']=localToken();
+  let payload;
+  if(method!=='GET'&&method!=='DELETE'){
+    if(dev&&form) payload=form;
+    else {headers['Content-Type']='application/json';payload=JSON.stringify(body||{});}
   }
+  let res;
+  try{res=await fetch(url,{method,headers,body:payload,credentials:'same-origin',cache:'no-store'});}catch{throw new Error('Could not connect to the server. Nothing was saved.');}
+  const data=await res.json().catch(()=>null);
+  if(!res.ok||data?.ok!==true) throw new Error(data?.error||'Server request failed. Please try again.');
+  return data;
 }
-
 export async function fetchBackendState() {
-  try {
-    const res = await fetch('/api/state');
-    if (!res.ok) return null;
-    return await res.json();
-  } catch {
-    return null;
-  }
+  return request('state',{read:true,localPath:'/api/state'});
 }
-
-export async function createSubmission(payload) {
-  try {
-    const res = await fetch('/api/submissions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    if (res.ok) {
-      const json = await res.json();
-      return json.submission;
-    }
-  } catch {
-    // Fallback when backend is offline
-  }
-
-  return {
-    id: `SUB-${Date.now().toString().slice(-6)}`,
-    ...payload,
-    status: 'Pending Review',
-    feedback: '',
-    submittedAt: new Date().toISOString(),
-  };
+export async function getAdminSession() {
+  return request('session',{read:true,localPath:'/api/admin/session'});
 }
-
-export async function reviewSubmissionOnServer({ user, submissionId, decision, feedback }) {
-  assertAdminRole(user);
-  try {
-    const res = await fetch(`/api/submissions/${encodeURIComponent(submissionId)}/review`, {
-      method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-user-role': user.role,
-      },
-      body: JSON.stringify({ decision, feedback }),
-    });
-    if (res.ok) {
-      const json = await res.json();
-      return json.submission;
-    }
-  } catch {
-    // Fallback when backend is offline
-  }
-
-  return {
-    id: submissionId,
-    status: decision,
-    feedback: feedback || '',
-    reviewedAt: new Date().toISOString(),
-  };
+export async function loginAdmin(passcode) {
+  const result=await request('login',{body:{passcode},localPath:'/api/admin/login'});
+  if(dev&&result.token)setLocalToken(result.token);
+  return result;
 }
-
-export async function createTopicOnServer({ user, payload }) {
-  assertAdminRole(user);
-  try {
-    const res = await fetch('/api/topics', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-user-role': user.role,
-      },
-      body: JSON.stringify(payload),
-    });
-    if (res.ok) {
-      const json = await res.json();
-      return json.topic;
-    }
-  } catch {
-    // Fallback when backend is offline
-  }
-  return null;
+export async function logoutAdmin() {
+  await request('logout',{body:{},localPath:'/api/admin/logout'});
+  setLocalToken('');
 }
-
-export async function createEventOnServer({ user, payload }) {
-  assertAdminRole(user);
-  try {
-    const res = await fetch('/api/events', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-user-role': user.role,
-      },
-      body: JSON.stringify(payload),
-    });
-    if (res.ok) {
-      const json = await res.json();
-      return json.event;
-    }
-  } catch {
-    // Fallback when backend is offline
-  }
-  return null;
+export async function fetchTeam() {return request('team',{read:true,localPath:'/api/team'});}
+export async function createSubmission(payload) {return (await request('submission-add',{body:payload,localPath:'/api/submissions'})).submission;}
+export async function fetchMySubmissions(ids) {
+  if(dev||!ids.length)return [];
+  return (await request('my-submissions',{body:{ids:ids.slice(0,50)}})).submissions;
 }
-
-export async function createDiscussionOnServer(payload) {
-  try {
-    const res = await fetch('/api/discussions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    if (res.ok) {
-      const json = await res.json();
-      return json.thread;
-    }
-  } catch {
-    // Fallback when backend is offline
-  }
-  return null;
+export async function reviewSubmissionOnServer({submissionId,decision,feedback}) {
+  return (await request('submission-review',{body:{id:submissionId,decision,feedback},localPath:'/api/submissions/'+encodeURIComponent(submissionId)+'/review',localMethod:'PATCH'})).submission;
 }
-
-export async function deleteDiscussionOnServer({ user, id }) {
-  assertAdminRole(user);
-  try {
-    await fetch(`/api/discussions/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-      headers: { 'x-user-role': user.role },
-    });
-  } catch {
-    // Fallback when backend is offline
-  }
+export async function createTopicOnServer({payload}) {return (await request('topic-add',{body:payload,localPath:'/api/topics'})).topic;}
+export async function createEventOnServer({payload}) {return (await request('event-add',{body:payload,localPath:'/api/events'})).event;}
+export async function createDiscussionOnServer(payload) {return (await request('discussion-add',{body:payload,localPath:'/api/discussions'})).thread;}
+export async function deleteDiscussionOnServer({id}) {return request('discussion-delete',{body:{id},localPath:'/api/discussions/'+encodeURIComponent(id),localMethod:'DELETE'});}
+function encodePhoto(file) {
+  if(!file)return Promise.resolve(undefined);
+  if(file.size>2*1024*1024||!['image/jpeg','image/png','image/webp'].includes(file.type)) return Promise.reject(new Error('Use a JPG, PNG or WEBP image of 2 MB or smaller.'));
+  return new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onload=()=>resolve({type:file.type,data:String(reader.result).split(',')[1]});
+    reader.onerror=()=>reject(new Error('Could not read the image.'));
+    reader.readAsDataURL(file);
+  });
 }
+export async function saveTeamMember({id,fields,photo}) {
+  const body={...fields,...(id?{id}:{}),photo:await encodePhoto(photo)};
+  let form;
+  if(dev){
+    form=new FormData();
+    for(const [k,v] of Object.entries(fields))form.append(k,String(v));
+    if(photo)form.append('photo',photo);
+  }
+  return (await request(id?'team-update':'team-add',{body,form,localPath:'/api/admin/team'+(id?'/'+encodeURIComponent(id):''),localMethod:id?'PATCH':'POST'})).member;
+}
+export async function deleteTeamMember(id) {return request('team-delete',{body:{id},localPath:'/api/admin/team/'+encodeURIComponent(id),localMethod:'DELETE'});}

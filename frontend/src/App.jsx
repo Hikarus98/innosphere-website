@@ -8,6 +8,7 @@ import { ResearchFeed } from './components/ResearchFeed';
 import { CommunityHub } from './components/CommunityHub';
 import { ProfileView, SubmissionsView } from './components/ProfileAndSubmissions';
 import { AdminPanel } from './components/AdminPanel';
+import { TeamManager } from './components/TeamManager';
 import { AboutSection } from './sections/AboutSection';
 import { DomainsSection } from './sections/DomainsSection';
 import { ProjectsSection } from './sections/ProjectsSection';
@@ -29,6 +30,10 @@ import {
   createTopicOnServer,
   deleteDiscussionOnServer,
   fetchBackendState,
+  fetchMySubmissions,
+  getAdminSession,
+  loginAdmin,
+  logoutAdmin,
   loadPersistedState,
   reviewSubmissionOnServer,
   savePersistedState,
@@ -63,7 +68,15 @@ export default function App() {
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [toastMessage, setToastMessage] = useState('');
 
-  const [currentUser, setCurrentUser] = useState(persisted?.currentUser || DEFAULT_USER);
+  const [currentUser, setCurrentUser] = useState({...DEFAULT_USER,...persisted?.currentUser,role:'member'});
+  const [adminSubmissions,setAdminSubmissions]=useState([]);
+  const [team,setTeam]=useState({faculty:[],studentLeadership:[]});
+  const [adminLoginOpen,setAdminLoginOpen]=useState(false);
+  const [passcode,setPasscode]=useState('');
+  const [loginBusy,setLoginBusy]=useState(false);
+  const [loginError,setLoginError]=useState('');
+  const [membershipCount,setMembershipCount]=useState(null);
+  const [serverDiscussions,setServerDiscussions]=useState([]);
   const [topics, setTopics] = useState(persisted?.topics || INITIAL_TOPICS);
   const [questions, setQuestions] = useState(persisted?.questions || INITIAL_QUESTIONS);
   const [feedItems, setFeedItems] = useState(persisted?.feedItems || INITIAL_FEED_ITEMS);
@@ -74,24 +87,37 @@ export default function App() {
 
   const corridorRef = useRef(null);
 
-  useEffect(() => {
-    let active = true;
-    fetchBackendState().then((data) => {
-      if (!active || !data?.ok) return;
-      setBackendConnected(true);
-      if (data.submissions?.length) setSubmissions(data.submissions);
-      if (data.topics?.length) setTopics((prev) => [...data.topics, ...prev.filter((p) => !data.topics.some((t) => t.id === p.id))]);
-      if (data.discussions?.length) setDiscussions((prev) => [...data.discussions, ...prev.filter((p) => !data.discussions.some((d) => d.id === p.id))]);
-      if (data.events?.length) setEvents((prev) => [...data.events, ...prev.filter((p) => !data.events.some((e) => e.id === p.id))]);
-    });
-    return () => {
-      active = false;
-    };
+  const applyState = (data) => {
+    setBackendConnected(true);
+    setTeam(data.team||{faculty:[],studentLeadership:[]});
+    setTopics([...(data.topics||[]),...INITIAL_TOPICS.filter(p=>!(data.topics||[]).some(t=>t.id===p.id))]);
+    setDiscussions([...(data.discussions||[]),...INITIAL_DISCUSSIONS.filter(p=>!(data.discussions||[]).some(t=>t.id===p.id))]);
+    setServerDiscussions(data.discussions||[]);
+    setEvents([...(data.events||[]),...INITIAL_EVENTS.filter(p=>!(data.events||[]).some(t=>t.id===p.id))]);
+    setAdminSubmissions(data.submissions||[]);
+    setMembershipCount(data.analytics?.membershipCount??null);
+  };
+  useEffect(()=>{
+    let active=true;
+    (async()=>{
+      try {
+        const session=await getAdminSession();
+        if(!active)return;
+        setCurrentUser(prev=>({...prev,role:session.authenticated?'admin':'member'}));
+      } catch {if(active)setCurrentUser(prev=>({...prev,role:'member'}));}
+      try{const data=await fetchBackendState();if(active)applyState(data);}catch{if(active)setBackendConnected(false);}
+      try{
+        const ids=(persisted?.submissions||[]).map(x=>x.id);
+        const fresh=await fetchMySubmissions(ids);
+        if(active&&fresh.length)setSubmissions(prev=>prev.map(item=>fresh.find(x=>x.id===item.id)||item));
+      }catch{}
+    })();
+    return()=>{active=false;};
   }, []);
 
   useEffect(() => {
     savePersistedState({
-      currentUser,
+      currentUser: {...currentUser,role:'member'},
       topics,
       questions,
       feedItems,
@@ -106,6 +132,26 @@ export default function App() {
     window.setTimeout(() => setToastMessage(''), 2800);
   };
 
+  const handleToggleRole=async()=>{
+    if(currentUser.role!=='admin'){setAdminLoginOpen(true);setLoginError('');return;}
+    try{
+      await logoutAdmin();
+      setCurrentUser(prev=>({...prev,role:'member'}));
+      setAdminSubmissions([]);setMembershipCount(null);setPlatformTab('dashboard');showToast('Signed out');
+    }catch(e){showToast(e.message);}
+  };
+  const handleLogin=async(e)=>{
+    e.preventDefault();setLoginBusy(true);setLoginError('');
+    try {
+      await loginAdmin(passcode);
+      const session=await getAdminSession();
+      if(!session.authenticated)throw new Error('Login session was not confirmed. Please try again.');
+      const data=await fetchBackendState();
+      applyState(data);
+      setPasscode('');setAdminLoginOpen(false);
+      setCurrentUser(prev=>({...prev,role:'admin'}));setPlatformTab('admin');showToast('Admin signed in');
+    }catch(err){setLoginError(err.message);}finally{setLoginBusy(false);}
+  };
   const navigateToUniverseSection = (sectionId) => {
     setViewMode('universe');
     window.setTimeout(() => {
@@ -169,19 +215,11 @@ export default function App() {
   };
 
   const handleCreateDiscussion = async (payload) => {
-    const serverThread = await createDiscussionOnServer({
-      ...payload,
-      author: currentUser.name,
-    });
-    const newThread = serverThread || {
-      id: `disc-${Date.now()}`,
-      ...payload,
-      author: currentUser.name,
-      createdAt: new Date().toISOString().slice(0, 10),
-      replies: [],
-    };
-    setDiscussions((prev) => [newThread, ...prev]);
-    showToast('Discussion thread published');
+    try {
+      const thread=await createDiscussionOnServer({...payload,author:currentUser.name});
+      setDiscussions(prev=>[thread,...prev]);setServerDiscussions(prev=>[thread,...prev]);
+      showToast('Discussion thread published');return true;
+    }catch(err){showToast(err.message);return false;}
   };
 
   const handleAddDiscussionReply = (threadId, text) => {
@@ -194,62 +232,33 @@ export default function App() {
     );
   };
 
-  const handleSubmitWork = async (payload) => {
-    const created = await createSubmission({ ...payload, author: currentUser.name });
-    setSubmissions((prev) => [created, ...prev]);
-    showToast(`Submitted (${created.id})`);
-  };
-
-  const handleReviewSubmission = async (submissionId, decision, feedback) => {
+  const handleSubmitWork=async(payload)=>{
     try {
-      const result = await reviewSubmissionOnServer({
-        user: currentUser,
-        submissionId,
-        decision,
-        feedback,
-      });
-      setSubmissions((prev) =>
-        prev.map((s) =>
-          s.id === submissionId
-            ? { ...s, status: result.status, feedback: result.feedback }
-            : s
-        )
-      );
-      showToast(`Submission ${decision}`);
-    } catch (err) {
-      showToast(err.message);
-    }
+      const created=await createSubmission({...payload,author:currentUser.name});
+      setSubmissions(prev=>[created,...prev]);
+      if(currentUser.role==='admin')setAdminSubmissions(prev=>[created,...prev]);
+      showToast('Submitted ('+created.id+')');return true;
+    }catch(err){showToast(err.message);return false;}
   };
-
-  const handleAddTopic = async (payload) => {
-    const serverTopic = await createTopicOnServer({
-      user: currentUser,
-      payload: { ...payload, author: currentUser.name },
-    });
-    const newTopic = serverTopic || {
-      id: `topic-${Date.now()}`,
-      ...payload,
-      background: payload.description,
-      tags: [payload.era, payload.domain],
-      popularity: 1,
-      createdAt: new Date().toISOString().slice(0, 10),
-      publications: [],
-      relatedProjects: [],
-      contributors: [currentUser.name],
-    };
-    setTopics((prev) => [newTopic, ...prev]);
-    showToast('Topic added');
+  const handleReviewSubmission=async(submissionId,decision,feedback)=>{
+    try{
+      const result=await reviewSubmissionOnServer({submissionId,decision,feedback});
+      setAdminSubmissions(prev=>prev.map(s=>s.id===submissionId?result:s));
+      setSubmissions(prev=>prev.map(s=>s.id===submissionId?result:s));
+      showToast('Submission '+decision);return true;
+    }catch(err){showToast(err.message);return false;}
   };
-
-  const handleAddEvent = async (payload) => {
-    const serverEvent = await createEventOnServer({ user: currentUser, payload });
-    const newEvent = serverEvent || {
-      id: `evt-${Date.now()}`,
-      ...payload,
-      details: 'Scheduled by ResearchVerse Admin.',
-    };
-    setEvents((prev) => [newEvent, ...prev]);
-    showToast('Event added');
+  const handleAddTopic=async(payload)=>{
+    try{const topic=await createTopicOnServer({payload:{...payload,author:currentUser.name}});setTopics(prev=>[topic,...prev]);showToast('Topic added');return true;}
+    catch(err){showToast(err.message);return false;}
+  };
+  const handleAddEvent=async(payload)=>{
+    try{const event=await createEventOnServer({payload});setEvents(prev=>[event,...prev]);showToast('Event added');return true;}
+    catch(err){showToast(err.message);return false;}
+  };
+  const handleRemoveDiscussion=async(id)=>{
+    try{await deleteDiscussionOnServer({id});setDiscussions(prev=>prev.filter(d=>d.id!==id));setServerDiscussions(prev=>prev.filter(d=>d.id!==id));showToast('Discussion removed');}
+    catch(err){showToast(err.message);}
   };
 
   return (
@@ -300,6 +309,14 @@ export default function App() {
           </div>
         )}
 
+        {adminLoginOpen && <div style={{position:'fixed',inset:0,background:'rgba(0,0,0,.72)',display:'grid',placeItems:'center',zIndex:300,padding:'1rem'}}>
+          <form role="dialog" aria-modal="true" aria-label="Administrator login" className="card" onSubmit={handleLogin} style={{width:'min(100%,420px)',display:'grid',gap:'1rem'}}>
+            <h2>Admin login</h2>
+            <label className="form-label">Admin passcode<input className="form-input" type="password" autoComplete="current-password" value={passcode} onChange={e=>setPasscode(e.target.value)} required autoFocus/></label>
+            {loginError&&<p role="alert" style={{color:'#f87171'}}>{loginError}</p>}
+            <div style={{display:'flex',gap:'.5rem'}}><button className="btn btn--primary" disabled={loginBusy} type="submit">{loginBusy?'Signing in…':'Sign in'}</button><button className="btn btn--secondary" disabled={loginBusy} type="button" onClick={()=>{setAdminLoginOpen(false);setPasscode('');}}>Cancel</button></div>
+          </form>
+        </div>}
         {viewMode === 'universe' ? (
           <main>
             <UniverseCorridor
@@ -332,7 +349,7 @@ export default function App() {
               <DomainsSection onSelectDomain={setSelectedDomain} />
               <ProjectsSection />
               <ActivitiesSection />
-              <TeamSection />
+              <TeamSection team={team} />
               <JoinSection
                 preferredDomain={selectedDomain}
                 onPreferredDomainChange={setSelectedDomain}
@@ -346,12 +363,8 @@ export default function App() {
               activeTab={platformTab}
               onSelectTab={setPlatformTab}
               currentUser={currentUser}
-              onToggleRole={() =>
-                setCurrentUser((prev) => ({
-                  ...prev,
-                  role: prev.role === 'admin' ? 'member' : 'admin',
-                }))
-              }
+              onToggleRole={handleToggleRole}
+              backendConnected={backendConnected}
               topics={topics}
               feedItems={feedItems}
               events={events}
@@ -410,7 +423,7 @@ export default function App() {
               {platformTab === 'profile' && (
                 <ProfileView
                   user={currentUser}
-                  onUpdateProfile={setCurrentUser}
+                  onUpdateProfile={(profile)=>setCurrentUser(prev=>({...profile,role:prev.role}))}
                   submissions={submissions}
                 />
               )}
@@ -467,21 +480,13 @@ export default function App() {
                 </div>
               )}
 
-              {platformTab === 'admin' && (
-                <AdminPanel
-                  currentUser={currentUser}
-                  submissions={submissions}
-                  topics={topics}
-                  events={events}
-                  discussions={discussions}
-                  onReviewSubmission={handleReviewSubmission}
-                  onAddTopic={handleAddTopic}
-                  onAddEvent={handleAddEvent}
-                  onRemoveDiscussion={async (id) => {
-                    await deleteDiscussionOnServer({ user: currentUser, id });
-                    setDiscussions((prev) => prev.filter((d) => d.id !== id));
-                  }}
-                />
+              {platformTab === 'admin' && currentUser.role==='admin' && (
+                <>
+                  <div className="rv-stat-card" style={{marginBottom:'1rem'}}><div className="rv-stat-card__label">Membership applications</div><div className="rv-stat-card__value">{membershipCount===null?'Unavailable':membershipCount}</div></div>
+                  <AdminPanel currentUser={currentUser} submissions={adminSubmissions} topics={topics} events={events} discussions={serverDiscussions}
+                    onReviewSubmission={handleReviewSubmission} onAddTopic={handleAddTopic} onAddEvent={handleAddEvent} onRemoveDiscussion={handleRemoveDiscussion}/>
+                  <TeamManager team={team} onChange={setTeam}/>
+                </>
               )}
             </ResearchDashboard>
           </main>
