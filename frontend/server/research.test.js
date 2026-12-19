@@ -42,6 +42,15 @@ async function call(action,body,{cookie,origin,method,headers}={}){
 }
 test('production API preserves private data and enforces server-side access',async()=>{
   assert.equal((await call('health')).data.ok,true);
+  assert.equal((await call('health')).data.adminConfigStatus,'ready');
+  try {
+    delete process.env.ADMIN_TOKEN;
+    assert.equal((await call('health')).data.adminConfigStatus,'missing');
+    process.env.ADMIN_TOKEN='short';
+    assert.equal((await call('health')).data.adminConfigStatus,'invalid');
+  } finally {
+    process.env.ADMIN_TOKEN=adminPass;
+  }
   assert.equal((await call('team-add',{name:'No Access'})).status,401);
   assert.equal((await call('event-add',{title:'No access'},{headers:{'x-user-role':'admin'}})).status,401);
   assert.equal((await call('login',{passcode:adminPass},{origin:'https://evil.test'})).status,403);
