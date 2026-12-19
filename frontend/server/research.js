@@ -213,7 +213,7 @@ export async function handleResearch(req,res,forcedAction) {
     let result;
     if(action==='health') {
       await rest(RECORDS,{query:{select:'id',limit:'1'}});
-      result={ok:true,service:'innosphere-cloud-backend',database:'supabase',adminConfigured:(process.env.ADMIN_TOKEN||'').length>=16};
+      result={ok:true,service:'innosphere-cloud-backend',database:'supabase',adminConfigured:(process.env.ADMIN_TOKEN||'').length>=16,adminConfigStatus:!process.env.ADMIN_TOKEN?'missing':process.env.ADMIN_TOKEN.length<16?'invalid':'ready'};
     } else if(action==='state') result=await getState(req);
     else if(action==='team') result={ok:true,...await getTeam()};
     else if(action==='session') result={ok:true,authenticated:await admin(req)};
