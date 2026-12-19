@@ -51,8 +51,7 @@ export function AdminPanel({
         </h1>
         <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
           Review submissions, manage research topics &amp; events, and moderate community threads.
-          Backend enforcement is wired via <code>assertAdminRole</code> in{' '}
-          <code>researchService.js</code>.
+          Changes are saved through the authenticated backend.
         </p>
       </div>
 
@@ -154,15 +153,15 @@ export function AdminPanel({
           </h2>
           <form
             style={{ display: 'grid', gap: '0.65rem' }}
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
               if (!topicTitle.trim() || !topicDesc.trim()) return;
-              onAddTopic({
+              if (!await onAddTopic({
                 title: topicTitle.trim(),
                 era: topicEra,
                 domain: topicDomain,
                 description: topicDesc.trim(),
-              });
+              })) return;
               setTopicTitle('');
               setTopicDesc('');
             }}
@@ -208,14 +207,14 @@ export function AdminPanel({
         </div>
         <form
           style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr auto', gap: '0.65rem' }}
-          onSubmit={(e) => {
+          onSubmit={async (e) => {
             e.preventDefault();
             if (!eventTitle.trim()) return;
-            onAddEvent({
+            if (!await onAddEvent({
               title: eventTitle.trim(),
               date: eventDate.trim() || 'TBA',
               venue: eventVenue.trim() || 'Campus Innovation Center',
-            });
+            })) return;
             setEventTitle('');
             setEventDate('');
             setEventVenue('');

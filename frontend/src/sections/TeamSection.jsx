@@ -3,14 +3,18 @@ import { ShieldCheck, UserCircle2 } from 'lucide-react';
 import { TEAM_GROUPS } from '../data/siteData';
 import { SectionHeader } from '../components/SectionHeader';
 
-export function TeamSection() {
+export function TeamSection({team}) {
+  const groups=TEAM_GROUPS.map(group=>{
+    const members=group.groupName==='Faculty Coordinators'?team?.faculty:group.groupName==='Student Leadership'?team?.studentLeadership:null;
+    return members?.length?{...group,members:[...members].sort((a,b)=>a.displayOrder-b.displayOrder||a.name.localeCompare(b.name))}:group;
+  });
   const [selectedGroup, setSelectedGroup] = useState('All Roles');
-  const groupNames = ['All Roles', ...TEAM_GROUPS.map((g) => g.groupName)];
+  const groupNames = ['All Roles', ...groups.map((g) => g.groupName)];
 
   const visibleGroups =
     selectedGroup === 'All Roles'
-      ? TEAM_GROUPS
-      : TEAM_GROUPS.filter((g) => g.groupName === selectedGroup);
+      ? groups
+      : groups.filter((g) => g.groupName === selectedGroup);
 
   return (
     <section id="team" className="section section-alt">
@@ -47,7 +51,7 @@ export function TeamSection() {
               {group.members.map((member, index) => (
                 <article key={`${group.groupName}-${member.role}-${index}`} className="card card--interactive">
                   <div className="team-avatar">
-                    <UserCircle2 size={28} aria-hidden="true" />
+                    {member.imageUrl ? <img src={member.imageUrl} alt={member.name} style={{width:'100%',height:'100%',objectFit:'cover',borderRadius:'50%'}}/> : <UserCircle2 size={28} aria-hidden="true" />}
                   </div>
                   <span className="badge badge--placeholder" style={{ marginBottom: '0.65rem' }}>
                     {member.role}

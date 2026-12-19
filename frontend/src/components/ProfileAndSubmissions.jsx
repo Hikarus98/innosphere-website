@@ -169,14 +169,14 @@ export function SubmissionsView({ submissions, defaultType = 'Research Paper', o
     if (!title.trim() || !summary.trim()) return;
     setSubmitting(true);
     try {
-      await onSubmitWork({
+      if (!await onSubmitWork({
         type,
         era,
         domain,
         title: title.trim(),
         summary: summary.trim(),
         link: link.trim(),
-      });
+      })) return;
       setTitle('');
       setSummary('');
       setLink('');

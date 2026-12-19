@@ -23,15 +23,15 @@ export function CommunityHub({
       .includes(q);
   });
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!title.trim() || !body.trim()) return;
-    onCreateDiscussion({
+    if (!await onCreateDiscussion({
       title: title.trim(),
       domain,
       category,
       body: body.trim(),
-    });
+    })) return;
     setTitle('');
     setBody('');
   };
