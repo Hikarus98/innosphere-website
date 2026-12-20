@@ -1,24 +1,22 @@
 import { useState } from 'react';
-import { Award, FileText, Search } from 'lucide-react';
-import { ACHIEVEMENT_PLACEHOLDERS, PROJECTS_SHOWCASE } from '../data/siteData';
+import { FileText, Search } from 'lucide-react';
 import { SectionHeader } from '../components/SectionHeader';
 import { Reveal } from '../components/Reveal';
 
 const CATEGORIES = ['All', 'Research & Publications', 'Prototypes', 'Innovations'];
 
-export function ProjectsSection() {
+export function ProjectsSection({ projects = [] }) {
   const [activeCategory, setActiveCategory] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
 
+  const publishedProjects = projects.filter((p) => p.published);
   const normalizedQuery = searchQuery.trim().toLowerCase();
 
-  const filteredItems = PROJECTS_SHOWCASE.filter((item) => {
-    const matchesCategory =
-      activeCategory === 'All' || item.category === activeCategory;
+  const filteredItems = publishedProjects.filter((item) => {
+    const matchesCategory = activeCategory === 'All' || item.category === activeCategory;
     if (!matchesCategory) return false;
     if (!normalizedQuery) return true;
-
-    const searchableText = [item.title, item.summary, item.category, ...item.tags]
+    const searchableText = [item.title, item.summary, item.category, ...(item.tags || [])]
       .join(' ')
       .toLowerCase();
     return searchableText.includes(normalizedQuery);
@@ -29,8 +27,8 @@ export function ProjectsSection() {
       <div className="container">
         <SectionHeader
           eyebrow="Projects &amp; Research"
-          title="Research Showcase, Prototypes &amp; Innovations"
-          subtitle="Structured repository slots for student-led research papers, working prototypes, and achievements. Filter by category or keyword."
+          title="Prototypes &amp; Interdisciplinary Innovations"
+          subtitle="Working software, hardware prototypes, and interdisciplinary student builds published by InnoSphere."
         />
 
         <div
@@ -58,13 +56,13 @@ export function ProjectsSection() {
             ))}
           </div>
 
-          <div className="search-bar">
-            <Search size={16} className="search-bar__icon" aria-hidden="true" />
+          <div className="search-bar" style={{ minWidth: '240px' }}>
+            <Search size={15} className="search-bar__icon" aria-hidden="true" />
             <input
               type="search"
               className="search-bar__input"
-              placeholder="Search projects or tags..."
-              aria-label="Search projects or tags"
+              placeholder="Search projects..."
+              aria-label="Search projects"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
@@ -73,66 +71,39 @@ export function ProjectsSection() {
 
         {filteredItems.length === 0 ? (
           <div className="card" style={{ textAlign: 'center', padding: '2.25rem' }}>
-            <p style={{ color: 'var(--text-secondary)', marginBottom: '0.85rem' }}>
-              No matching entries for &ldquo;{searchQuery}&rdquo;.
+            <FileText size={28} color="#38bdf8" style={{ margin: '0 auto 0.6rem' }} />
+            <h3 style={{ fontSize: '1.12rem', marginBottom: '0.35rem' }}>No Published Projects Yet</h3>
+            <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
+              Student prototypes and innovation builds will appear here once published in the Admin Panel.
             </p>
-            <button
-              type="button"
-              className="btn btn--secondary btn--sm"
-              onClick={() => {
-                setSearchQuery('');
-                setActiveCategory('All');
-              }}
-            >
-              Reset Filters
-            </button>
           </div>
         ) : (
-          <div className="grid-2">
-            {filteredItems.map((item) => (
-              <article key={item.id} className="card card--interactive">
-                <div className="showcase-card__meta">
-                  <span className="badge">{item.category}</span>
-                  <span className="badge badge--placeholder">{item.status}</span>
-                </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', marginBottom: '0.5rem' }}>
-                  <FileText size={18} color="#38bdf8" aria-hidden="true" />
-                  <h3 className="showcase-card__title" style={{ marginBottom: 0 }}>
-                    {item.title}
-                  </h3>
-                </div>
-
-                <p className="showcase-card__desc">{item.summary}</p>
-
-                <div className="tag-list">
-                  {item.tags.map((tag) => (
-                    <span key={tag} className="tag">
-                      {tag}
-                    </span>
-                  ))}
-                </div>
-              </article>
+          <div className="grid-3">
+            {filteredItems.map((item, idx) => (
+              <Reveal key={item.id} delayMs={idx * 50}>
+                <article className="card card--interactive">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem', marginBottom: '0.65rem' }}>
+                    <span className="badge">{item.category}</span>
+                    <span className="tag">{item.status}</span>
+                  </div>
+                  <h3 style={{ fontSize: '1.12rem', marginBottom: '0.5rem' }}>{item.title}</h3>
+                  <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginBottom: '0.85rem' }}>
+                    {item.summary}
+                  </p>
+                  {item.tags?.length > 0 && (
+                    <div className="tag-list">
+                      {item.tags.map((t) => (
+                        <span key={t} className="tag">
+                          {t}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </article>
+              </Reveal>
             ))}
           </div>
         )}
-
-        <Reveal>
-        <div className="achievements-strip">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', marginBottom: '1rem' }}>
-            <Award size={20} color="#38bdf8" aria-hidden="true" />
-            <h3 style={{ fontSize: '1.15rem' }}>Achievements &amp; Recognitions (Placeholders)</h3>
-          </div>
-          <div className="grid-3">
-            {ACHIEVEMENT_PLACEHOLDERS.map((ach) => (
-              <div key={ach.title} className="card" style={{ padding: '1.15rem' }}>
-                <h4 style={{ fontSize: '0.98rem', marginBottom: '0.35rem' }}>{ach.title}</h4>
-                <p style={{ color: 'var(--text-muted)', fontSize: '0.88rem' }}>{ach.detail}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-        </Reveal>
       </div>
     </section>
   );

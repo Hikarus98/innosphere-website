@@ -2,54 +2,71 @@ import { useEffect, useRef, useState } from 'react';
 import { SceneManager, isWebGLAvailable } from './SceneManager';
 import { EnvironmentManager } from './EnvironmentManager';
 import { ScrollAnimationController } from './ScrollAnimationController';
-import { SoundManager } from './SoundManager';
+
+const SPACE_OBSERVATORY_VIDEO =
+  'https://svs.gsfc.nasa.gov/vis/a030000/a030800/a030805/hgast-3840x2160p30.mp4';
 
 /**
- * Fixed 3D WebGL viewport for the ResearchVerse 2.5D museum corridor.
- * Composites realistic multi-part 3D assemblies in front of Video B (or fallback nebula)
- * and drives procedural Web Audio soundscapes.
+ * Fixed 3D WebGL & Space Observatory video viewport for the ResearchVerse corridor.
+ * Pauses video when outside the viewport or when reduced motion is preferred.
  */
-export function UniverseCanvas({
-  corridorRef,
-  onProgressChange,
-  scenePreset = 'observatory',
-  videoUrl = '',
-  soundEnabled = true,
-}) {
+export function UniverseCanvas({ corridorRef, onProgressChange }) {
   const canvasRef = useRef(null);
+  const videoRef = useRef(null);
   const envRef = useRef(null);
   const sceneMgrRef = useRef(null);
-  const soundRef = useRef(null);
-  const initialPresetRef = useRef(scenePreset);
-  const initialVideoRef = useRef(Boolean(videoUrl));
-  const initialSoundRef = useRef(soundEnabled);
   const [webglSupported] = useState(() => isWebGLAvailable());
+  const [videoFailed, setVideoFailed] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(() =>
+    typeof window !== 'undefined'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      : false
+  );
 
   useEffect(() => {
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const sound = new SoundManager({
-      reducedMotion,
-      muted: !initialSoundRef.current,
-    });
-    soundRef.current = sound;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onChange = (e) => setReducedMotion(e.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
 
-    const unlockOnGesture = () => {
-      if (soundRef.current && !soundRef.current.muted) {
-        soundRef.current.unlock();
+  useEffect(() => {
+    const videoEl = videoRef.current;
+    if (!videoEl || reducedMotion || videoFailed) return undefined;
+
+    const handleVisibility = () => {
+      if (document.hidden) {
+        videoEl.pause();
+      } else {
+        videoEl.play().catch(() => {});
       }
     };
-    window.addEventListener('pointerdown', unlockOnGesture, { once: true, passive: true });
-    window.addEventListener('keydown', unlockOnGesture, { once: true, passive: true });
 
-    if (!webglSupported) {
-      return () => {
-        window.removeEventListener('pointerdown', unlockOnGesture);
-        window.removeEventListener('keydown', unlockOnGesture);
-        sound.dispose();
-        soundRef.current = null;
-      };
-    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        if (entry.isIntersecting && !document.hidden) {
+          videoEl.play().catch(() => {});
+        } else {
+          videoEl.pause();
+        }
+      },
+      { threshold: 0.05 }
+    );
 
+    const target = corridorRef?.current || videoEl;
+    observer.observe(target);
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      observer.disconnect();
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [corridorRef, reducedMotion, videoFailed]);
+
+  useEffect(() => {
+    if (!webglSupported) return undefined;
     const canvas = canvasRef.current;
     if (!canvas) return undefined;
 
@@ -57,12 +74,12 @@ export function UniverseCanvas({
     const sceneManager = new SceneManager(canvas, {
       isMobile,
       reducedMotion,
-      hasVideoBackdrop: initialVideoRef.current,
+      hasVideoBackdrop: !reducedMotion && !videoFailed,
     });
     sceneMgrRef.current = sceneManager;
 
     const environment = new EnvironmentManager(sceneManager, {
-      preset: initialPresetRef.current,
+      preset: 'observatory',
     });
     envRef.current = environment;
 
@@ -71,7 +88,6 @@ export function UniverseCanvas({
       reducedMotion,
       onProgress: (progress) => {
         environment.setScrollProgress(progress);
-        sound.updateScroll(progress);
         onProgressChange?.(progress);
         if (reducedMotion) {
           environment.update(0);
@@ -93,59 +109,44 @@ export function UniverseCanvas({
     return () => {
       envRef.current = null;
       sceneMgrRef.current = null;
-      soundRef.current = null;
-      window.removeEventListener('pointerdown', unlockOnGesture);
-      window.removeEventListener('keydown', unlockOnGesture);
       window.removeEventListener('pointermove', handlePointerMove);
       scrollCtrl.destroy();
       sceneManager.dispose();
-      sound.dispose();
     };
-  }, [corridorRef, onProgressChange, webglSupported]);
-
-  useEffect(() => {
-    if (envRef.current) {
-      envRef.current.setPreset(scenePreset);
-      soundRef.current?.playChime('era');
-    }
-  }, [scenePreset]);
-
-  useEffect(() => {
-    if (sceneMgrRef.current) {
-      sceneMgrRef.current.setVideoBackdrop(Boolean(videoUrl));
-    }
-  }, [videoUrl]);
-
-  useEffect(() => {
-    if (soundRef.current) {
-      soundRef.current.setMuted(!soundEnabled);
-      if (soundEnabled) {
-        soundRef.current.playChime('click');
-      }
-    }
-  }, [soundEnabled]);
+  }, [corridorRef, onProgressChange, webglSupported, reducedMotion, videoFailed]);
 
   return (
     <>
-      {videoUrl && (
+      <div className="universe-fallback-bg" aria-hidden="true" />
+      {!reducedMotion && !videoFailed && (
         <video
-          src={videoUrl}
+          ref={videoRef}
+          src={SPACE_OBSERVATORY_VIDEO}
           autoPlay
           loop
           muted
           playsInline
           preload="metadata"
-          className="universe-canvas"
-          style={{ objectFit: 'cover', opacity: 0.62, zIndex: 0 }}
+          onError={() => setVideoFailed(true)}
+          className="universe-canvas universe-video-zoom"
+          style={{ objectFit: 'cover', opacity: 0.56, zIndex: 0 }}
         />
       )}
-      {!webglSupported ? (
-        <div className="universe-fallback-bg" aria-hidden="true" />
-      ) : (
+      <div
+        className="universe-canvas"
+        aria-hidden="true"
+        style={{
+          zIndex: 0,
+          background:
+            'radial-gradient(circle at 50% 35%, rgba(10, 18, 42, 0.35), rgba(3, 7, 18, 0.82))',
+          pointerEvents: 'none',
+        }}
+      />
+      {webglSupported && (
         <canvas
           ref={canvasRef}
           className="universe-canvas"
-          style={videoUrl ? { zIndex: 1 } : undefined}
+          style={{ zIndex: 1 }}
           aria-hidden="true"
         />
       )}

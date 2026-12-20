@@ -125,3 +125,78 @@ test('production API preserves private data and enforces server-side access',asy
   assert.equal((await call('session',undefined,{cookie})).data.authenticated,false);
   assert.equal((await call('team-add',body,{cookie})).status,401);
 });
+
+test('Redesign v2 validators enforce @gnuindia.org, departments, PDF signature, and event classification', async () => {
+  const {
+    STUDENT_EMAIL_ERROR,
+    classifyEventStatus,
+    validateGnuIndiaEmail,
+    validateMembershipPayload,
+    validatePdfPayload,
+    validateTopicPayload,
+  } = await import('./validators.js');
+
+  assert.equal(validateGnuIndiaEmail('student@gnuindia.org').valid, true);
+  assert.equal(validateGnuIndiaEmail('  Student@GNUINDIA.ORG ').valid, true);
+  for (const bad of [
+    'user@gmail.com',
+    'user@gnuindia.com',
+    'user@gnuindia.org.example.com',
+    'gnuindia.org@gmail.com',
+    'bad-email',
+  ]) {
+    const res = validateGnuIndiaEmail(bad);
+    assert.equal(res.valid, false);
+    assert.equal(res.error, STUDENT_EMAIL_ERROR);
+  }
+
+  assert.equal(
+    validateMembershipPayload({
+      fullName: 'Ada Lovelace',
+      email: 'ada@gnuindia.org',
+      department: 'CSE',
+      yearOfStudy: '3rd Year',
+      preferredDomain: 'AI',
+      skills: 'Python',
+      motivation: 'Advancing interdisciplinary computation research.',
+    }).ok,
+    false
+  );
+  assert.equal(
+    validateMembershipPayload({
+      fullName: 'Ada Lovelace',
+      email: 'ada@gnuindia.org',
+      department: 'BSc IDF',
+      yearOfStudy: '3rd Year',
+      preferredDomain: 'AI',
+      skills: 'Python',
+      motivation: 'Advancing interdisciplinary computation research.',
+    }).ok,
+    true
+  );
+
+  const validPdf = Buffer.from('%PDF-1.7\n1 0 obj\n<<>>\nendobj\n%%EOF').toString('base64');
+  assert.equal(validatePdfPayload({ filename: 'paper.pdf', mimeType: 'application/pdf', contentBase64: validPdf }).ok, true);
+  assert.equal(validatePdfPayload({ filename: 'evil.exe', mimeType: 'application/pdf', contentBase64: validPdf }).ok, false);
+  assert.equal(validatePdfPayload({ filename: 'paper.pdf', mimeType: 'text/plain', contentBase64: validPdf }).ok, false);
+  assert.equal(
+    validatePdfPayload({
+      filename: 'paper.pdf',
+      mimeType: 'application/pdf',
+      contentBase64: Buffer.from('MZ-NOT-PDF').toString('base64'),
+    }).ok,
+    false
+  );
+
+  assert.equal(
+    validateTopicPayload({ title: 'Test', era: 'Special Research', description: 'Should fail' }).ok,
+    false
+  );
+
+  const pastStart = new Date(Date.now() - 86400_000 * 3).toISOString();
+  const pastEnd = new Date(Date.now() - 86400_000 * 2).toISOString();
+  assert.equal(classifyEventStatus({ startAt: pastStart, endAt: pastEnd }), 'Past');
+
+  const futureStart = new Date(Date.now() + 86400_000 * 2).toISOString();
+  assert.equal(classifyEventStatus({ startAt: futureStart }), 'Upcoming');
+});
