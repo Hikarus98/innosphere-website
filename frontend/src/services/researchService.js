@@ -32,8 +32,8 @@ export async function fetchBackendState() {
 export async function getAdminSession() {
   return request('session',{read:true,localPath:'/api/admin/session'});
 }
-export async function loginAdmin(passcode) {
-  const result=await request('login',{body:{passcode},localPath:'/api/admin/login'});
+export async function loginAdmin(email,password) {
+  const result=await request('login',{body:dev?{passcode:password}:{email,password},localPath:'/api/admin/login'});
   if(dev&&result.token)setLocalToken(result.token);
   return result;
 }
