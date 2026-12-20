@@ -1,8 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { handleResearch } from './research.js';
 
-const adminPass='mock-test-passcode-do-not-use';
+const adminPass='mock-test-password-do-not-use';
+const adminEmail='administrator@example.test';
+const adminId='42fb3640-dcb8-42d4-ae71-64ccb81a0241';
+let allowedAdmin=true,verifiedEmail=true,authUserId=adminId;
+let authCalls=0;
+const credentials={email:adminEmail,password:adminPass};
+// A stale ADMIN_TOKEN must never authenticate in production.
 process.env.ADMIN_TOKEN=adminPass;
 process.env.SUPABASE_URL='https://test.invalid';
 process.env.SUPABASE_SERVICE_ROLE_KEY='mock-only';
@@ -20,6 +27,17 @@ globalThis.fetch=async (url,opt={})=>{
   }
   const body=opt.body?JSON.parse(opt.body):null;
   const eq=(key)=>u.searchParams.get(key)?.replace(/^eq\./,'');
+  if(p==='/auth/v1/token'){
+    authCalls++;
+    assert.equal(u.searchParams.get('grant_type'),'password');
+    assert.equal(opt.headers.apikey,'mock-only');
+    if(body.email!==adminEmail||body.password!==adminPass)return reply({error:'invalid_grant'},400);
+    return reply({access_token:'mock-provider-token',refresh_token:'mock-refresh',user:{id:authUserId,email:adminEmail,email_confirmed_at:verifiedEmail?'2026-12-20T00:00:00Z':null}});
+  }
+  if(p.endsWith('/innosphere_admins')){
+    const row={user_id:adminId,email:adminEmail};
+    return reply(allowedAdmin&&(!eq('email')||eq('email')===adminEmail)&&(!eq('user_id')||eq('user_id')===adminId)?[row]:[]);
+  }
   if(p.endsWith('/innosphere_admin_sessions')){
     if(method==='POST'){sessions.set(body.token_hash,body);return reply([],201);}
     if(method==='DELETE'){if(eq('token_hash'))sessions.delete(eq('token_hash'));return reply([]);}
@@ -43,27 +61,43 @@ async function call(action,body,{cookie,origin,method,headers}={}){
 test('production API preserves private data and enforces server-side access',async()=>{
   assert.equal((await call('health')).data.ok,true);
   assert.equal((await call('health')).data.adminConfigStatus,'ready');
-  try {
-    delete process.env.ADMIN_TOKEN;
-    assert.equal((await call('health')).data.adminConfigStatus,'missing');
-    process.env.ADMIN_TOKEN='short';
-    assert.equal((await call('health')).data.adminConfigStatus,'invalid');
-  } finally {
-    process.env.ADMIN_TOKEN=adminPass;
-  }
+  assert.equal((await call('health')).data.adminAuth,'supabase-email');
+  allowedAdmin=false;
+  assert.equal((await call('health')).data.adminConfigStatus,'missing');
+  assert.equal((await call('login',credentials)).status,401);
+  allowedAdmin=true;
+  const legacyToken='a'.repeat(64);
+  sessions.set(createHash('sha256').update(legacyToken).digest('hex'),{expires_at:'2099-01-01T00:00:00Z'});
+  assert.equal((await call('session',undefined,{cookie:'__Secure-inno-admin='+legacyToken})).data.authenticated,false);
   assert.equal((await call('team-add',{name:'No Access'})).status,401);
   assert.equal((await call('event-add',{title:'No access'},{headers:{'x-user-role':'admin'}})).status,401);
-  assert.equal((await call('login',{passcode:adminPass},{origin:'https://evil.test'})).status,403);
-  assert.equal((await call('login',{passcode:'incorrect'})).status,401);
+  assert.equal((await call('login',credentials,{origin:'https://evil.test'})).status,403);
+  assert.equal((await call('login',{passcode:adminPass})).status,401);
+  const before=authCalls;
+  assert.equal((await call('login',{email:'other@example.test',password:adminPass})).status,401);
+  assert.equal(authCalls,before);
+  assert.equal((await call('login',{email:adminEmail,password:'incorrect'})).status,401);
+  verifiedEmail=false;
+  assert.equal((await call('login',credentials)).status,401);
+  verifiedEmail=true;
+  authUserId='00000000-0000-0000-0000-000000000001';
+  assert.equal((await call('login',credentials)).status,401);
+  authUserId=adminId;
   rateAllowed=false;
-  assert.equal((await call('login',{passcode:adminPass})).status,429);
+  assert.equal((await call('login',credentials)).status,429);
   rateAllowed=true;
-  const signed=await call('login',{passcode:adminPass});
+  const signed=await call('login',credentials);
+  assert.equal(signed.data.access_token,undefined);
+  assert.equal(signed.data.refresh_token,undefined);
   assert.equal(signed.status,200);
   assert.match(signed.headers['Set-Cookie'],/HttpOnly; Secure; SameSite=Strict/);
   const cookie=signed.headers['Set-Cookie'].split(';')[0];
   assert.equal((await call('session',undefined,{cookie})).data.authenticated,true);
   assert.equal((await call('session')).data.authenticated,false);
+  allowedAdmin=false;
+  assert.equal((await call('session',undefined,{cookie})).data.authenticated,false);
+  assert.equal((await call('team-add',{name:'Revoked admin'},{cookie})).status,401);
+  allowedAdmin=true;
   const body={groupType:'student_leadership',name:'Synthetic Test',role:'Coordinator',department:'Research',note:'Test only',displayOrder:2};
   const bad=await call('team-add',{...body,photo:{type:'image/png',data:Buffer.from('not an image file').toString('base64')}},{cookie});
   assert.equal(bad.status,400);

@@ -72,6 +72,7 @@ export default function App() {
   const [adminSubmissions,setAdminSubmissions]=useState([]);
   const [team,setTeam]=useState({faculty:[],studentLeadership:[]});
   const [adminLoginOpen,setAdminLoginOpen]=useState(false);
+  const [adminEmail,setAdminEmail]=useState('');
   const [passcode,setPasscode]=useState('');
   const [loginBusy,setLoginBusy]=useState(false);
   const [loginError,setLoginError]=useState('');
@@ -143,7 +144,7 @@ export default function App() {
   const handleLogin=async(e)=>{
     e.preventDefault();setLoginBusy(true);setLoginError('');
     try {
-      await loginAdmin(passcode);
+      await loginAdmin(adminEmail,passcode);
       const session=await getAdminSession();
       if(!session.authenticated)throw new Error('Login session was not confirmed. Please try again.');
       const data=await fetchBackendState();
@@ -312,7 +313,8 @@ export default function App() {
         {adminLoginOpen && <div style={{position:'fixed',inset:0,background:'rgba(0,0,0,.72)',display:'grid',placeItems:'center',zIndex:300,padding:'1rem'}}>
           <form role="dialog" aria-modal="true" aria-label="Administrator login" className="card" onSubmit={handleLogin} style={{width:'min(100%,420px)',display:'grid',gap:'1rem'}}>
             <h2>Admin login</h2>
-            <label className="form-label">Admin passcode<input className="form-input" type="password" autoComplete="current-password" value={passcode} onChange={e=>setPasscode(e.target.value)} required autoFocus/></label>
+            {!import.meta.env.DEV&&<label className="form-label">Email address<input className="form-input" type="email" autoComplete="username" value={adminEmail} onChange={e=>setAdminEmail(e.target.value)} required autoFocus/></label>}
+            <label className="form-label">{import.meta.env.DEV?'Local admin passcode':'Password'}<input className="form-input" type="password" autoComplete="current-password" value={passcode} onChange={e=>setPasscode(e.target.value)} required autoFocus={import.meta.env.DEV}/></label>
             {loginError&&<p role="alert" style={{color:'#f87171'}}>{loginError}</p>}
             <div style={{display:'flex',gap:'.5rem'}}><button className="btn btn--primary" disabled={loginBusy} type="submit">{loginBusy?'Signing in…':'Sign in'}</button><button className="btn btn--secondary" disabled={loginBusy} type="button" onClick={()=>{setAdminLoginOpen(false);setPasscode('');}}>Cancel</button></div>
           </form>
