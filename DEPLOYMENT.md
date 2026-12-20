@@ -1,16 +1,16 @@
-# InnoSphere production backend
+# InnoSphere production backend and admin authentication
 
-The existing Vercel project deploys the React/Vite frontend from `frontend/`.
-PR #4's SQLite Express service is still usable for local development, but SQLite and local photo files are not used for production. The production functions use the existing Supabase project and existing server-only `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`.
+Vercel deploys the React/Vite frontend and serverless API from `frontend/` on the `main` branch. Production uses the existing Supabase project; SQLite and local uploads remain development-only.
 
-## Deployment
-1. Run `supabase/migrations/20261219_innosphere_cloud_backend.sql` on the **existing** signup database (not a new project). It is additive and doesn't alter or delete `memberships` or `rate_limits`.
-2. Set `ADMIN_TOKEN` in Vercel Production to a strong passcode (at least 16 characters). Never expose it as a `VITE_*` variable or commit it. Admin login fails closed until configured.
-3. Build the frontend; the Git integration deploys on merge to main.
-4. Check `/api/health`, `/api/state`, `/api/team` and admin login. Check that the membership table's count has not changed.
+## Configuration
+1. Apply `supabase/migrations/20261219_innosphere_cloud_backend.sql` and `supabase/migrations/20261220_innosphere_admin_auth.sql` to the existing Supabase project. They preserve membership and research records.
+2. Keep `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` as **server-only Production secrets** in Vercel. Never put them in Git, client JavaScript, or `VITE_*` variables.
+3. Under Supabase Authentication > Users, create the authorized admin's email/password account. Only a user with a confirmed email and a matching UUID in the private `innosphere_admins` allowlist may sign in. Do not allowlist an unverified account. The administrator chooses and keeps their own password.
+4. In the SQL editor, add the verified user's UUID and normalized email to `public.innosphere_admins`. Removing that allowlist row revokes sessions immediately. The old `ADMIN_TOKEN` is not used in production.
+5. Redeploy the latest main commit. Open `/api/health`: expect `ok: true`, `adminAuth: supabase-email`, `adminConfigured: true`, and `adminConfigStatus: ready`. This does not substitute for a successful authorized sign-in.
+6. Open the Research dashboard and choose Admin login, enter the account email and password, then sign out after testing.
 
 ## Tests
-From `frontend/`: `node --test server/research.test.js` uses an in-memory mock of the cloud API and no production credentials.
-Use `npm run build` to verify frontend compilation.
+In `frontend/`, run `node --test server/research.test.js` and `npm run build`. The API tests mock Supabase and use no real credentials.
 
-Production names and photos are created only through the authenticated team manager. Public state excludes membership details and private submission records. A member's submission receipt is retained in their browser; full member account authentication is not implemented. Existing local-only likes, replies and contributions remain local. No existing browser cache is automatically imported into the database.
+Production uses an HttpOnly, Secure, SameSite=Strict session cookie; provider tokens never reach the browser. Membership details and private submissions are not exposed publicly. Member accounts, browser-local likes/replies and automatic import of caches remain outside this update.
