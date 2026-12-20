@@ -1,4 +1,4 @@
-import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import {
   validateDiscussionPayload, validateEventPayload, validateReviewPayload,
   validateSubmissionPayload, validateTeamMemberPayload, validateTopicPayload
@@ -6,6 +6,7 @@ import {
 
 const RECORDS = 'innosphere_records';
 const SESSIONS = 'innosphere_admin_sessions';
+const ADMINS = 'innosphere_admins';
 const BUCKET = 'innosphere-team';
 const COOKIE = '__Secure-inno-admin';
 const SESSION_SECONDS = 12 * 60 * 60;
@@ -106,8 +107,11 @@ function setCookie(res,value,maxAge) {
 async function admin(req) {
   const value=token(req);
   if(!value) return false;
-  const response=await rest(SESSIONS,{query:{token_hash:'eq.'+hash(value),expires_at:'gt.'+now(),select:'token_hash',limit:'1'}});
-  return (await response.json()).length===1;
+  const response=await rest(SESSIONS,{query:{token_hash:'eq.'+hash(value),expires_at:'gt.'+now(),select:'admin_user_id',limit:'1'}});
+  const session=(await response.json())[0];
+  if(!session?.admin_user_id) return false; // Legacy passcode sessions no longer authorize anyone.
+  const allowed=await rest(ADMINS,{query:{user_id:'eq.'+session.admin_user_id,select:'user_id',limit:'1'}});
+  return (await allowed.json()).length===1;
 }
 async function requireAdmin(req) {
   if(!await admin(req)) fail(401,'Administrator login required.');
@@ -130,15 +134,28 @@ async function rate(req,scope,max) {
   if(await r.json()!==true) fail(429,'Too many attempts. Please try again later.');
 }
 async function login(req,res,body) {
-  const pass=typeof body.passcode==='string'?body.passcode:'';
-  const configured=process.env.ADMIN_TOKEN||'';
-  if(configured.length<16) fail(503,'Administrator login is not configured.');
+  const email=typeof body.email==='string'?body.email.trim().toLowerCase():'';
+  const password=typeof body.password==='string'?body.password:'';
   await rate(req,'admin-login',5);
-  if(!pass||pass.length>512||!timingSafeEqual(Buffer.from(hash(pass),'hex'),Buffer.from(hash(configured),'hex'))) fail(401,'Invalid admin passcode.');
+  if(!email||email.length>254||!password||password.length>512) fail(401,'Invalid administrator credentials.');
+  const allowedResponse=await rest(ADMINS,{query:{email:'eq.'+email,select:'user_id,email',limit:'1'}});
+  const allowed=(await allowedResponse.json())[0];
+  if(!allowed) fail(401,'Invalid administrator credentials.');
+  const {url,key}=config();
+  const endpoint=new URL('/auth/v1/token?grant_type=password',url);
+  // The provider keys and returned Auth tokens never leave the server.
+  const response=await fetch(endpoint,{method:'POST',headers:{apikey:key,'Content-Type':'application/json'},body:JSON.stringify({email,password}),signal:AbortSignal.timeout(9000)});
+  if(!response.ok) {
+    if(response.status===429) fail(429,'Too many attempts. Please try again later.');
+    if(response.status>=500) fail(503,'Authentication temporarily unavailable. Please try again.');
+    fail(401,'Invalid administrator credentials.');
+  }
+  const auth=await response.json();
+  if(!auth?.access_token||auth.user?.id!==allowed.user_id||auth.user?.email?.toLowerCase()!==email||!auth.user?.email_confirmed_at) fail(401,'Invalid administrator credentials.');
   const value=randomBytes(32).toString('hex');
   const expiresAt=new Date(Date.now()+SESSION_SECONDS*1000).toISOString();
   await rest(SESSIONS,{method:'DELETE',query:{expires_at:'lte.'+now()}});
-  await rest(SESSIONS,{method:'POST',body:{token_hash:hash(value),expires_at:expiresAt}});
+  await rest(SESSIONS,{method:'POST',body:{token_hash:hash(value),expires_at:expiresAt,admin_user_id:allowed.user_id}});
   setCookie(res,value,SESSION_SECONDS);
   return {ok:true,expiresAt};
 }
@@ -213,7 +230,9 @@ export async function handleResearch(req,res,forcedAction) {
     let result;
     if(action==='health') {
       await rest(RECORDS,{query:{select:'id',limit:'1'}});
-      result={ok:true,service:'innosphere-cloud-backend',database:'supabase',adminConfigured:(process.env.ADMIN_TOKEN||'').length>=16,adminConfigStatus:!process.env.ADMIN_TOKEN?'missing':process.env.ADMIN_TOKEN.length<16?'invalid':'ready'};
+      const allowed=await rest(ADMINS,{query:{select:'user_id',limit:'1'}});
+      const configured=(await allowed.json()).length>0;
+      result={ok:true,service:'innosphere-cloud-backend',database:'supabase',adminConfigured:configured,adminConfigStatus:configured?'ready':'missing',adminAuth:'supabase-email'};
     } else if(action==='state') result=await getState(req);
     else if(action==='team') result={ok:true,...await getTeam()};
     else if(action==='session') result={ok:true,authenticated:await admin(req)};
