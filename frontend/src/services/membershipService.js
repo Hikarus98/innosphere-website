@@ -1,12 +1,23 @@
-export async function submitMembershipApplication(payload) {
+/**
+ * Membership submission service.
+ * Requires a verified @gnuindia.org student Bearer token and PDF upload.
+ */
+export async function submitMembershipApplication(payload, accessToken) {
+  if (!accessToken) {
+    throw new Error('Please sign in with your official @gnuindia.org email before submitting.');
+  }
   const res = await fetch('/api/join', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${accessToken}`,
+    },
     body: JSON.stringify(payload),
+    credentials: 'same-origin',
   });
-  const result = await res.json().catch(() => ({}));
-  if (!res.ok || result.ok !== true || !result.referenceId) {
-    throw new Error(result.error || 'Your application was not saved. Please try again.');
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(json.error || 'Membership submission failed.');
   }
-  return result;
+  return json;
 }

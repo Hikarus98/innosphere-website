@@ -1,9 +1,16 @@
 import { useState } from 'react';
-import { Award, CheckCircle2, FilePlus2, FolderOpen, UserCheck } from 'lucide-react';
-import { DOMAINS } from '../data/siteData';
-import { ERAS } from '../data/researchData';
+import { Award, CheckCircle2, FilePlus2, FileUp, FolderOpen, LogIn, UserCheck } from 'lucide-react';
+import { submitResearchPaper, getPaperSignedUrl } from '../services/researchService';
+import { DEPARTMENTS, PAPER_CATEGORIES, fileToBase64, validatePdfFile } from '../utils/validation';
 
-export function ProfileView({ user, onUpdateProfile, submissions }) {
+export function ProfileView({
+  user,
+  studentSession,
+  studentRecords,
+  onOpenStudentAuth,
+  onUpdateProfile,
+  submissions = [],
+}) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(user);
 
@@ -19,7 +26,7 @@ export function ProfileView({ user, onUpdateProfile, submissions }) {
         <div>
           <h1 style={{ fontSize: '1.75rem', marginBottom: '0.25rem' }}>My Profile</h1>
           <p style={{ color: 'var(--text-secondary)', fontSize: '0.92rem' }}>
-            Manage your academic identity, research interests, and skills.
+            Manage your academic identity, verified student account, and submission statuses.
           </p>
         </div>
         <button
@@ -51,16 +58,19 @@ export function ProfileView({ user, onUpdateProfile, submissions }) {
               </div>
               <div className="form-field">
                 <label className="form-label" htmlFor="prof-dept">Department</label>
-                <input
+                <select
                   id="prof-dept"
-                  type="text"
-                  className="form-input"
+                  className="form-select"
                   value={draft.department}
                   onChange={(e) => setDraft({ ...draft, department: e.target.value })}
-                />
+                >
+                  {DEPARTMENTS.map((d) => (
+                    <option key={d} value={d}>{d}</option>
+                  ))}
+                </select>
               </div>
               <div className="form-field">
-                <label className="form-label" htmlFor="prof-int">Research Interests (comma-separated)</label>
+                <label className="form-label" htmlFor="prof-int">Research Interests</label>
                 <input
                   id="prof-int"
                   type="text"
@@ -70,7 +80,7 @@ export function ProfileView({ user, onUpdateProfile, submissions }) {
                 />
               </div>
               <div className="form-field">
-                <label className="form-label" htmlFor="prof-skills">Skills (comma-separated)</label>
+                <label className="form-label" htmlFor="prof-skills">Skills</label>
                 <input
                   id="prof-skills"
                   type="text"
@@ -90,40 +100,16 @@ export function ProfileView({ user, onUpdateProfile, submissions }) {
                 <div>
                   <h2 style={{ fontSize: '1.3rem' }}>{user.name}</h2>
                   <p style={{ color: 'var(--accent-cyan)', fontSize: '0.88rem' }}>
-                    {user.department || 'Department not set'} &bull; {user.role === 'admin' ? 'Administrator' : 'Research Member'}
+                    {studentSession?.user?.email || 'Not signed in'} &bull; {user.department}
                   </p>
                 </div>
               </div>
 
-              <div style={{ marginBottom: '1rem' }}>
-                <strong style={{ fontSize: '0.84rem', display: 'block', marginBottom: '0.4rem' }}>
-                  Research Interests
-                </strong>
-                <div className="tag-list">
-                  {user.interests
-                    .split(',')
-                    .map((s) => s.trim())
-                    .filter(Boolean)
-                    .map((item) => (
-                      <span key={item} className="tag">{item}</span>
-                    ))}
-                </div>
-              </div>
-
-              <div>
-                <strong style={{ fontSize: '0.84rem', display: 'block', marginBottom: '0.4rem' }}>
-                  Skills
-                </strong>
-                <div className="tag-list">
-                  {user.skills
-                    .split(',')
-                    .map((s) => s.trim())
-                    .filter(Boolean)
-                    .map((item) => (
-                      <span key={item} className="tag">{item}</span>
-                    ))}
-                </div>
-              </div>
+              {!studentSession && (
+                <button type="button" className="btn btn--primary btn--sm" onClick={onOpenStudentAuth}>
+                  <LogIn size={14} /> Sign In with @gnuindia.org
+                </button>
+              )}
             </>
           )}
         </div>
@@ -132,21 +118,25 @@ export function ProfileView({ user, onUpdateProfile, submissions }) {
           <div className="card">
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.6rem' }}>
               <UserCheck size={18} color="#38bdf8" />
-              <h3 style={{ fontSize: '1.05rem' }}>Contributions &amp; Submissions</h3>
+              <h3 style={{ fontSize: '1.05rem' }}>My Applications &amp; Papers</h3>
             </div>
+            <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginBottom: '0.5rem' }}>
+              Membership Applications: <strong>{studentRecords?.memberships?.length ?? 0}</strong>
+            </p>
             <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
-              Total submitted items in this session: <strong>{submissions.length}</strong>
+              Research Papers: <strong>{submissions.length}</strong>
             </p>
           </div>
 
           <div className="card">
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.6rem' }}>
               <Award size={18} color="#fbbf24" />
-              <h3 style={{ fontSize: '1.05rem' }}>Verified Achievements</h3>
+              <h3 style={{ fontSize: '1.05rem' }}>Account Verification</h3>
             </div>
             <p style={{ color: 'var(--text-muted)', fontSize: '0.88rem' }}>
-              No verified achievements recorded yet. Achievements appear here only after faculty or
-              admin verification.
+              {studentSession
+                ? `Verified institutional identity: ${studentSession.user.email}`
+                : 'Sign in with your @gnuindia.org email to link your submissions and track review status.'}
             </p>
           </div>
         </div>
@@ -155,31 +145,82 @@ export function ProfileView({ user, onUpdateProfile, submissions }) {
   );
 }
 
-export function SubmissionsView({ submissions, defaultType = 'Research Paper', onSubmitWork }) {
-  const [type, setType] = useState(defaultType);
-  const [era, setEra] = useState('Present');
-  const [domain, setDomain] = useState(DOMAINS[0].title);
+export function SubmissionsView({
+  submissions = [],
+  studentSession,
+  onOpenStudentAuth,
+  onPaperSubmitted,
+}) {
   const [title, setTitle] = useState('');
-  const [summary, setSummary] = useState('');
-  const [link, setLink] = useState('');
+  const [abstract, setAbstract] = useState('');
+  const [authors, setAuthors] = useState('');
+  const [department, setDepartment] = useState(DEPARTMENTS[0]);
+  const [academicYear, setAcademicYear] = useState('2026');
+  const [category, setCategory] = useState('Present');
+  const [keywords, setKeywords] = useState('');
+  const [consentToPublish, setConsentToPublish] = useState(false);
+  const [pdfFile, setPdfFile] = useState(null);
+  const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [justSubmitted, setJustSubmitted] = useState(false);
+
+  const handleFileChange = async (e) => {
+    const file = e.target.files?.[0];
+    setError('');
+    if (!file) {
+      setPdfFile(null);
+      return;
+    }
+    const check = await validatePdfFile(file);
+    if (!check.valid) {
+      setPdfFile(null);
+      setError(check.error);
+      return;
+    }
+    setPdfFile(file);
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!title.trim() || !summary.trim()) return;
+    setError('');
+    if (!studentSession?.accessToken) {
+      onOpenStudentAuth?.();
+      return;
+    }
+    if (!pdfFile) {
+      setError('Please upload a valid PDF file.');
+      return;
+    }
     setSubmitting(true);
     try {
-      if (!await onSubmitWork({
-        type,
-        era,
-        domain,
-        title: title.trim(),
-        summary: summary.trim(),
-        link: link.trim(),
-      })) return;
+      const contentBase64 = await fileToBase64(pdfFile);
+      await submitResearchPaper({
+        studentToken: studentSession.accessToken,
+        payload: {
+          title: title.trim(),
+          abstract: abstract.trim(),
+          authors: authors.trim() || studentSession.user.email,
+          department,
+          academicYear: academicYear.trim(),
+          category,
+          keywords,
+          consentToPublish,
+          pdf: {
+            filename: pdfFile.name,
+            mimeType: 'application/pdf',
+            contentBase64,
+          },
+        },
+      });
       setTitle('');
-      setSummary('');
-      setLink('');
+      setAbstract('');
+      setAuthors('');
+      setKeywords('');
+      setPdfFile(null);
+      setJustSubmitted(true);
+      onPaperSubmitted?.();
+    } catch (err) {
+      setError(err.message || 'Failed to submit research paper.');
     } finally {
       setSubmitting(false);
     }
@@ -187,158 +228,224 @@ export function SubmissionsView({ submissions, defaultType = 'Research Paper', o
 
   return (
     <div>
-      <div style={{ marginBottom: '1.5rem' }}>
-        <h1 style={{ fontSize: '1.75rem', marginBottom: '0.35rem' }}>My Submissions</h1>
-        <p style={{ color: 'var(--text-secondary)', fontSize: '0.94rem' }}>
-          Submit research papers, student projects, or innovation concepts and track review status.
-        </p>
-      </div>
+      <h1 style={{ fontSize: '1.75rem', marginBottom: '0.35rem' }}>Submit Research Paper</h1>
+      <p style={{ color: 'var(--text-secondary)', fontSize: '0.92rem', marginBottom: '1.5rem' }}>
+        Upload a research paper PDF under your verified <code>@gnuindia.org</code> account. Papers
+        remain private until approved by an administrator.
+      </p>
 
       <div className="rv-two-col">
-        <div>
-          {submissions.length === 0 ? (
-            <div className="card" style={{ textAlign: 'center', padding: '2.5rem' }}>
-              <FolderOpen size={34} color="#64748b" style={{ margin: '0 auto 0.85rem' }} />
-              <h2 style={{ fontSize: '1.15rem', marginBottom: '0.45rem' }}>No Submissions Yet</h2>
-              <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>
-                You have not submitted any research papers, student projects, or innovations yet.
-                Use the form on the right to submit your first entry.
+        <div className="card">
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem' }}>
+            <FilePlus2 size={18} color="#38bdf8" />
+            <h2 style={{ fontSize: '1.15rem' }}>New Research Paper</h2>
+          </div>
+
+          {!studentSession ? (
+            <div style={{ padding: '1.25rem 0', textAlign: 'center' }}>
+              <p style={{ color: 'var(--text-secondary)', marginBottom: '1rem', fontSize: '0.9rem' }}>
+                Sign in with your official <code>@gnuindia.org</code> email to submit a paper.
               </p>
+              <button type="button" className="btn btn--primary" onClick={onOpenStudentAuth}>
+                <LogIn size={15} /> Student Sign-In
+              </button>
             </div>
           ) : (
-            <div style={{ display: 'grid', gap: '1rem' }}>
+            <form onSubmit={handleSubmit} style={{ display: 'grid', gap: '0.85rem' }}>
+              {justSubmitted && (
+                <div
+                  role="status"
+                  style={{
+                    padding: '0.75rem 1rem',
+                    borderRadius: 'var(--radius-sm)',
+                    background: 'rgba(34, 197, 94, 0.14)',
+                    border: '1px solid rgba(34, 197, 94, 0.35)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.55rem',
+                    fontSize: '0.88rem',
+                  }}
+                >
+                  <CheckCircle2 size={16} color="#22c55e" />
+                  <span>Submitted! Your paper is now pending administrator review.</span>
+                </div>
+              )}
+
+              <div className="form-field">
+                <label className="form-label" htmlFor="paper-title">Paper Title *</label>
+                <input
+                  id="paper-title"
+                  type="text"
+                  className="form-input"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+                <div className="form-field">
+                  <label className="form-label" htmlFor="paper-cat">Category *</label>
+                  <select
+                    id="paper-cat"
+                    className="form-select"
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value)}
+                  >
+                    {PAPER_CATEGORIES.map((c) => (
+                      <option key={c} value={c}>{c}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="form-field">
+                  <label className="form-label" htmlFor="paper-dept">Department *</label>
+                  <select
+                    id="paper-dept"
+                    className="form-select"
+                    value={department}
+                    onChange={(e) => setDepartment(e.target.value)}
+                  >
+                    {DEPARTMENTS.map((d) => (
+                      <option key={d} value={d}>{d}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+                <div className="form-field">
+                  <label className="form-label" htmlFor="paper-authors">Authors (comma-separated)</label>
+                  <input
+                    id="paper-authors"
+                    type="text"
+                    className="form-input"
+                    placeholder="Your Name, Co-author"
+                    value={authors}
+                    onChange={(e) => setAuthors(e.target.value)}
+                  />
+                </div>
+
+                <div className="form-field">
+                  <label className="form-label" htmlFor="paper-year">Academic Year</label>
+                  <input
+                    id="paper-year"
+                    type="text"
+                    className="form-input"
+                    value={academicYear}
+                    onChange={(e) => setAcademicYear(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="form-field">
+                <label className="form-label" htmlFor="paper-keywords">Keywords (comma-separated)</label>
+                <input
+                  id="paper-keywords"
+                  type="text"
+                  className="form-input"
+                  placeholder="AI, Sustainability, Networks"
+                  value={keywords}
+                  onChange={(e) => setKeywords(e.target.value)}
+                />
+              </div>
+
+              <div className="form-field">
+                <label className="form-label" htmlFor="paper-abstract">Abstract *</label>
+                <textarea
+                  id="paper-abstract"
+                  rows={4}
+                  className="form-textarea"
+                  value={abstract}
+                  onChange={(e) => setAbstract(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="form-field">
+                <label className="form-label" htmlFor="paper-pdf-file">PDF Document (max 10 MB) *</label>
+                <label htmlFor="paper-pdf-file" className="btn btn--secondary btn--sm" style={{ cursor: 'pointer', width: 'fit-content' }}>
+                  <FileUp size={15} /> {pdfFile ? pdfFile.name : 'Select PDF'}
+                </label>
+                <input
+                  id="paper-pdf-file"
+                  type="file"
+                  accept=".pdf,application/pdf"
+                  onChange={handleFileChange}
+                  style={{ display: 'none' }}
+                />
+              </div>
+
+              <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.88rem' }}>
+                <input
+                  type="checkbox"
+                  checked={consentToPublish}
+                  onChange={(e) => setConsentToPublish(e.target.checked)}
+                />
+                <span>Consent to publish if approved</span>
+              </label>
+
+              {error && <p role="alert" className="form-error">{error}</p>}
+
+              <button type="submit" className="btn btn--primary" disabled={submitting}>
+                {submitting ? 'Uploading PDF...' : 'Submit Research Paper'}
+              </button>
+            </form>
+          )}
+        </div>
+
+        <div className="card">
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem' }}>
+            <FolderOpen size={18} color="#38bdf8" />
+            <h2 style={{ fontSize: '1.15rem' }}>My Submissions ({submissions.length})</h2>
+          </div>
+
+          {submissions.length === 0 ? (
+            <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>
+              No submissions yet. Your uploaded papers and their review status will appear here.
+            </p>
+          ) : (
+            <div style={{ display: 'grid', gap: '0.8rem' }}>
               {submissions.map((sub) => (
-                <article key={sub.id} className="card">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem', marginBottom: '0.5rem' }}>
-                    <span className="badge">{sub.type}</span>
-                    <span
-                      className="badge"
-                      style={{
-                        borderColor:
-                          sub.status === 'Approved'
-                            ? 'var(--status-success)'
-                            : sub.status === 'Rejected'
-                            ? 'var(--status-error)'
-                            : 'var(--status-warning)',
-                        color:
-                          sub.status === 'Approved'
-                            ? 'var(--status-success)'
-                            : sub.status === 'Rejected'
-                            ? 'var(--status-error)'
-                            : 'var(--status-warning)',
-                      }}
-                    >
-                      <CheckCircle2 size={12} /> {sub.status}
-                    </span>
+                <div
+                  key={sub.id}
+                  style={{
+                    padding: '0.85rem',
+                    borderRadius: 'var(--radius-sm)',
+                    background: 'rgba(5, 11, 28, 0.55)',
+                    border: '1px solid var(--border-subtle)',
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem', marginBottom: '0.35rem' }}>
+                    <strong style={{ fontSize: '0.95rem' }}>{sub.title}</strong>
+                    <span className="badge">{sub.publicationStatus || sub.status}</span>
                   </div>
-                  <h2 style={{ fontSize: '1.08rem', marginBottom: '0.35rem' }}>{sub.title}</h2>
-                  <p style={{ fontSize: '0.8rem', color: 'var(--accent-cyan)', marginBottom: '0.5rem' }}>
-                    {sub.era} &bull; {sub.domain} &bull; ID: {sub.id}
+                  <p style={{ fontSize: '0.82rem', color: 'var(--accent-cyan)', marginBottom: '0.35rem' }}>
+                    {sub.category} &bull; {sub.department}
                   </p>
-                  <p style={{ color: 'var(--text-secondary)', fontSize: '0.88rem' }}>{sub.summary}</p>
-                  {sub.feedback && (
-                    <p style={{ marginTop: '0.65rem', fontSize: '0.84rem', color: 'var(--text-muted)', borderLeft: '2px solid var(--accent-cyan)', paddingLeft: '0.6rem' }}>
-                      <strong>Review Feedback:</strong> {sub.feedback}
+                  {sub.adminNotes && (
+                    <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
+                      Admin Notes: {sub.adminNotes}
                     </p>
                   )}
-                </article>
+                  {sub.pdfFileId && (
+                    <button
+                      type="button"
+                      className="btn btn--secondary btn--sm"
+                      style={{ marginTop: '0.5rem' }}
+                      onClick={async () => {
+                        const { signedUrl } = await getPaperSignedUrl(sub.id, studentSession?.accessToken || '');
+                        window.open(signedUrl, '_blank', 'noopener,noreferrer');
+                      }}
+                    >
+                      Download My PDF
+                    </button>
+                  )}
+                </div>
               ))}
             </div>
           )}
         </div>
-
-        <aside className="card" style={{ alignSelf: 'start' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.9rem' }}>
-            <FilePlus2 size={18} color="#38bdf8" />
-            <h2 style={{ fontSize: '1.12rem' }}>New Submission</h2>
-          </div>
-
-          <form onSubmit={handleSubmit} style={{ display: 'grid', gap: '0.85rem' }}>
-            <div className="form-field">
-              <label className="form-label" htmlFor="sub-type">Submission Type</label>
-              <select
-                id="sub-type"
-                className="form-select"
-                value={type}
-                onChange={(e) => setType(e.target.value)}
-              >
-                <option value="Research Paper">Research Paper</option>
-                <option value="Student Project">Student Project</option>
-                <option value="Innovation Showcase">Innovation Showcase</option>
-              </select>
-            </div>
-
-            <div className="form-field">
-              <label className="form-label" htmlFor="sub-era">Era</label>
-              <select
-                id="sub-era"
-                className="form-select"
-                value={era}
-                onChange={(e) => setEra(e.target.value)}
-              >
-                {ERAS.filter((e) => e !== 'All').map((eraOpt) => (
-                  <option key={eraOpt} value={eraOpt}>{eraOpt}</option>
-                ))}
-              </select>
-            </div>
-
-            <div className="form-field">
-              <label className="form-label" htmlFor="sub-domain">Domain</label>
-              <select
-                id="sub-domain"
-                className="form-select"
-                value={domain}
-                onChange={(e) => setDomain(e.target.value)}
-              >
-                {DOMAINS.map((d) => (
-                  <option key={d.id} value={d.title}>{d.title}</option>
-                ))}
-              </select>
-            </div>
-
-            <div className="form-field">
-              <label className="form-label" htmlFor="sub-title">Title</label>
-              <input
-                id="sub-title"
-                type="text"
-                className="form-input"
-                placeholder="Enter paper, project, or innovation title"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                required
-              />
-            </div>
-
-            <div className="form-field">
-              <label className="form-label" htmlFor="sub-summary">Abstract / Summary</label>
-              <textarea
-                id="sub-summary"
-                rows={4}
-                className="form-textarea"
-                placeholder="Describe your research objective, methodology, or prototype..."
-                value={summary}
-                onChange={(e) => setSummary(e.target.value)}
-                required
-              />
-            </div>
-
-            <div className="form-field">
-              <label className="form-label" htmlFor="sub-link">Document / Repository URL (optional)</label>
-              <input
-                id="sub-link"
-                type="url"
-                className="form-input"
-                placeholder="https://..."
-                value={link}
-                onChange={(e) => setLink(e.target.value)}
-              />
-            </div>
-
-            <button type="submit" className="btn btn--primary btn--sm" disabled={submitting}>
-              {submitting ? 'Submitting...' : 'Submit for Review'}
-            </button>
-          </form>
-        </aside>
       </div>
     </div>
   );

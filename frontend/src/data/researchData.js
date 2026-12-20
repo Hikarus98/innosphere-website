@@ -4,7 +4,7 @@
  * Platform analytics & verified achievements remain empty/unset until real backend data is available.
  */
 
-export const ERAS = ['All', 'Past', 'Present', 'Future', 'Special Research'];
+export const ERAS = ['All', 'Past', 'Present', 'Future'];
 
 export const INITIAL_TOPICS = [
   {
@@ -55,22 +55,6 @@ export const INITIAL_TOPICS = [
     relatedProjects: ['[Sample Slot: Thought-to-Canvas Prototype]'],
     contributors: ['[Contributor Placeholder]'],
   },
-  {
-    id: 'topic-special-mycelium',
-    title: 'Bio-Inspired Mycelial Networks as Self-Healing Sensor Grids',
-    era: 'Special Research',
-    domain: 'Science & Engineering',
-    description:
-      'Sample placeholder: Experimental interdisciplinary inquiry bridging mycology, bio-electronics, and resilient network topology.',
-    background:
-      'Fungal hyphae naturally optimize nutrient transport across damaged paths—offering blueprints for fault-tolerant infrastructure.',
-    tags: ['Biomimicry', 'Experimental', 'Interdisciplinary'],
-    popularity: 77,
-    createdAt: '2026-12-06',
-    publications: ['[Sample Reference: Bio-Network Topology Notes]'],
-    relatedProjects: ['[Sample Slot: Bio-Grid Simulation]'],
-    contributors: ['[Contributor Placeholder]'],
-  },
 ];
 
 export const INITIAL_QUESTIONS = [
@@ -94,17 +78,6 @@ export const INITIAL_QUESTIONS = [
     era: 'Present',
     domain: 'AI & Emerging Technologies',
     references: ['[Reference Placeholder: TinyML Benchmarks]'],
-    contributions: [],
-  },
-  {
-    id: 'q-3',
-    title: 'Can bio-inspired mycelial routing outperform standard mesh protocols under node failure?',
-    description:
-      'Seeking collaborators from Life Sciences and Computer Science to model adaptive routing weights.',
-    topicId: 'topic-special-mycelium',
-    era: 'Special Research',
-    domain: 'Science & Engineering',
-    references: [],
     contributions: [],
   },
 ];

@@ -8,13 +8,8 @@ export const CLUB_INFO = {
 };
 
 export const NAV_LINKS = [
-  { label: 'Home', href: '#home' },
-  { label: 'About', href: '#about' },
-  { label: 'Domains', href: '#domains' },
-  { label: 'Projects', href: '#projects' },
-  { label: 'Activities', href: '#activities' },
-  { label: 'Team', href: '#team' },
-  { label: 'Contact', href: '#contact' },
+  { label: 'Universe', href: '#home' },
+  { label: 'Research Papers', href: '#research-papers' },
 ];
 
 export const ABOUT_CONTENT = {
@@ -206,96 +201,12 @@ export const ACTIVITIES = [
 
 export const TEAM_GROUPS = [
   {
-    groupName: 'Faculty Coordinators',
-    members: [
-      {
-        role: 'Faculty Coordinator',
-        name: '[Faculty Coordinator Name]',
-        department: '[Department & Designation]',
-        note: 'Academic guidance & institutional mentorship',
-      },
-      {
-        role: 'Faculty Co-Coordinator',
-        name: '[Faculty Co-Coordinator Name]',
-        department: '[Department & Designation]',
-        note: 'Research & interdisciplinary oversight',
-      },
-    ],
+    groupName: 'Faculty',
+    members: [],
   },
   {
     groupName: 'Student Leadership',
-    members: [
-      {
-        role: 'Club President / Lead',
-        name: '[Student Lead Name]',
-        department: '[Department & Year]',
-        note: 'Overall club vision & operations',
-      },
-      {
-        role: 'Vice President / Operations Lead',
-        name: '[Student Co-Lead Name]',
-        department: '[Department & Year]',
-        note: 'Cross-domain coordination & events',
-      },
-      {
-        role: 'Research & Documentation Lead',
-        name: '[Secretary / Research Lead Name]',
-        department: '[Department & Year]',
-        note: 'Publications & knowledge archives',
-      },
-    ],
-  },
-  {
-    groupName: 'Domain Leads',
-    members: [
-      {
-        role: 'Research & Publications Lead',
-        name: '[Domain Lead Name]',
-        department: '[Department Placeholder]',
-        note: 'Academic writing & peer review cohorts',
-      },
-      {
-        role: 'AI & Emerging Tech Lead',
-        name: '[Domain Lead Name]',
-        department: '[Department Placeholder]',
-        note: 'ML, data, and emerging tech tracks',
-      },
-      {
-        role: 'Science & Engineering Lead',
-        name: '[Domain Lead Name]',
-        department: '[Department Placeholder]',
-        note: 'Hardware, robotics, and applied science',
-      },
-      {
-        role: 'Design & Creative Lead',
-        name: '[Domain Lead Name]',
-        department: '[Department Placeholder]',
-        note: 'UI/UX, branding, and product design',
-      },
-      {
-        role: 'Entrepreneurship Lead',
-        name: '[Domain Lead Name]',
-        department: '[Department Placeholder]',
-        note: 'Startup ideation and MVP clinics',
-      },
-      {
-        role: 'Skills & Collaboration Lead',
-        name: '[Domain Lead Name]',
-        department: '[Department Placeholder]',
-        note: 'Onboarding, workshops, and peer learning',
-      },
-    ],
-  },
-  {
-    groupName: 'General Members',
-    members: [
-      {
-        role: 'Open Interdisciplinary Cohort',
-        name: '[Active Member Roster]',
-        department: 'All College Departments',
-        note: 'Students from engineering, science, design, management, and humanities collaborating across tracks.',
-      },
-    ],
+    members: [],
   },
 ];
 
@@ -336,12 +247,8 @@ export const FAQS = [
 ];
 
 export const CONTACT_INFO = {
-  email: '[innosphere-club@college-domain.edu]',
-  location: '[Campus Innovation Center / Room Placeholder]',
-  hours: '[Club Meeting Hours Placeholder]',
-  socials: [
-    { label: 'LinkedIn', handle: '[LinkedIn URL Placeholder]', href: '#contact' },
-    { label: 'GitHub', handle: '[GitHub Org Placeholder]', href: '#contact' },
-    { label: 'Instagram', handle: '[@innosphere.college Placeholder]', href: '#contact' },
-  ],
+  email: '',
+  location: '',
+  hours: '',
+  socials: [],
 };
