@@ -166,7 +166,8 @@ test('Redesign v2 validators enforce @gnuindia.org, departments, PDF signature, 
     validateMembershipPayload({
       fullName: 'Ada Lovelace',
       email: 'ada@gnuindia.org',
-      department: 'BSc IDF',
+      department: 'UICSA',
+      program: 'BSc',
       yearOfStudy: '3rd Year',
       preferredDomain: 'AI',
       skills: 'Python',
@@ -195,7 +196,7 @@ test('Redesign v2 validators enforce @gnuindia.org, departments, PDF signature, 
 
   const pastStart = new Date(Date.now() - 86400_000 * 3).toISOString();
   const pastEnd = new Date(Date.now() - 86400_000 * 2).toISOString();
-  assert.equal(classifyEventStatus({ startAt: pastStart, endAt: pastEnd }), 'Past');
+  assert.equal(classifyEventStatus({ startAt: pastStart, endAt: pastEnd }), 'Completed');
 
   const futureStart = new Date(Date.now() + 86400_000 * 2).toISOString();
   assert.equal(classifyEventStatus({ startAt: futureStart }), 'Upcoming');

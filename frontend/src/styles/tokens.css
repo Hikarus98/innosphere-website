@@ -1,61 +1,59 @@
 :root {
-  /* Core Palette: ResearchVerse Midnight Navy, Electric Blue, Violet & Cyan */
-  --bg-primary: #030712;
-  --bg-secondary: #070e23;
-  --bg-surface: #0c1736;
-  --bg-surface-elevated: #12214b;
-  --bg-glass: rgba(8, 15, 38, 0.72);
-  --bg-glass-strong: rgba(10, 18, 46, 0.88);
+  /* Core Palette: NASA Observatory + Apple Vision Pro Cosmic Glass */
+  --bg-primary: #03050C;
+  --bg-secondary: #080D1B;
+  --bg-surface: #0B1224;
+  --bg-surface-elevated: #111A33;
+  --bg-glass: rgba(255, 255, 255, 0.045);
+  --bg-glass-strong: rgba(8, 13, 27, 0.86);
 
-  --accent-primary: #2563eb;
-  --accent-electric: #3b82f6;
-  --accent-cyan: #38bdf8;
-  --accent-violet: #7c3aed;
-  --accent-purple: #a855f7;
-  --accent-gold: #f59e0b;
-  --accent-glow: rgba(56, 189, 248, 0.25);
-  --accent-violet-glow: rgba(139, 92, 246, 0.28);
+  --accent-primary: #38BDF8;
+  --accent-electric: #67E8F9;
+  --accent-cyan: #67E8F9;
+  --accent-violet: #A78BFA;
+  --accent-purple: #A78BFA;
+  --accent-gold: #F59E0B;
+  --accent-glow: rgba(103, 232, 249, 0.22);
+  --accent-violet-glow: rgba(167, 139, 250, 0.22);
 
-  --text-primary: #f8fafc;
-  --text-secondary: #cbd5e1;
-  --text-muted: #94a3b8;
-  --text-subtle: #64748b;
+  --text-primary: #F8FAFC;
+  --text-secondary: #CBD5E1;
+  --text-muted: #94A3B8;
+  --text-subtle: #64748B;
 
-  --border-subtle: rgba(148, 163, 184, 0.14);
-  --border-accent: rgba(56, 189, 248, 0.35);
-  --border-violet: rgba(168, 85, 247, 0.32);
+  --border-subtle: rgba(255, 255, 255, 0.1);
+  --border-accent: rgba(103, 232, 249, 0.32);
+  --border-violet: rgba(167, 139, 250, 0.32);
 
-  --status-success: #22c55e;
-  --status-error: #f87171;
-  --status-warning: #fbbf24;
+  --status-success: #22C55E;
+  --status-error: #F87171;
+  --status-warning: #FBBF24;
 
   /* Gradients */
-  --gradient-hero: radial-gradient(circle at 18% 20%, rgba(124, 58, 237, 0.22), transparent 45%),
-    radial-gradient(circle at 82% 15%, rgba(56, 189, 248, 0.18), transparent 42%),
-    linear-gradient(180deg, #030712 0%, #070e23 100%);
-  --gradient-text: linear-gradient(135deg, #ffffff 0%, #93c5fd 45%, #38bdf8 75%, #c084fc 100%);
-  --gradient-button: linear-gradient(135deg, #2563eb 0%, #7c3aed 55%, #0ea5e9 100%);
-  --gradient-card: linear-gradient(160deg, rgba(16, 28, 64, 0.72) 0%, rgba(7, 14, 35, 0.92) 100%);
-  --gradient-past: radial-gradient(circle at 60% 35%, rgba(245, 158, 11, 0.18), transparent 55%);
-  --gradient-present: radial-gradient(circle at 50% 40%, rgba(56, 189, 248, 0.18), transparent 55%);
-  --gradient-future: radial-gradient(circle at 45% 35%, rgba(168, 85, 247, 0.22), transparent 55%);
+  --gradient-hero: radial-gradient(circle at 20% 20%, rgba(167, 139, 250, 0.16), transparent 46%),
+    radial-gradient(circle at 80% 18%, rgba(103, 232, 249, 0.14), transparent 44%),
+    linear-gradient(180deg, #03050C 0%, #080D1B 100%);
+  --gradient-text: linear-gradient(135deg, #F8FAFC 0%, #67E8F9 52%, #A78BFA 100%);
+  --gradient-button: linear-gradient(135deg, #0EA5E9 0%, #7C3AED 55%, #67E8F9 100%);
+  --gradient-card: linear-gradient(160deg, rgba(255, 255, 255, 0.055) 0%, rgba(8, 13, 27, 0.88) 100%);
 
   /* Typography */
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-display: 'Space Grotesk', 'Inter', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 
   /* Spacing & Layout */
-  --container-max: 1240px;
+  --container-max: 1220px;
   --section-pad-y: 5.5rem;
-  --radius-sm: 8px;
-  --radius-md: 14px;
-  --radius-lg: 20px;
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
   --radius-pill: 999px;
 
   /* Shadows */
-  --shadow-card: 0 14px 36px rgba(2, 6, 23, 0.55);
-  --shadow-glow: 0 10px 30px rgba(59, 130, 246, 0.32);
-  --shadow-violet: 0 12px 34px rgba(124, 58, 237, 0.3);
+  --shadow-card: 0 18px 42px rgba(3, 5, 12, 0.65);
+  --shadow-glow: 0 10px 30px rgba(103, 232, 249, 0.22);
+  --shadow-violet: 0 12px 34px rgba(167, 139, 250, 0.24);
 
   /* Transitions */
   --transition-fast: 180ms cubic-bezier(0.22, 1, 0.36, 1);

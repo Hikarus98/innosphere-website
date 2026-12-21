@@ -105,12 +105,35 @@ export async function submitResearchPaper({ payload, studentToken }) {
   return request('paper-submit', { body: payload, bearerToken: studentToken });
 }
 
-export async function getPaperSignedUrl(paperId, studentToken = '') {
+export async function getPaperSignedUrl(paperId, studentToken = '', mode = 'download') {
   return request('paper-download', {
     read: true,
-    query: `id=${encodeURIComponent(paperId)}`,
+    query: `id=${encodeURIComponent(paperId)}&mode=${encodeURIComponent(mode)}`,
     bearerToken: studentToken,
   });
+}
+
+export async function updateResearchPaper({ payload, studentToken }) {
+  if (!studentToken) {
+    throw new Error('University sign-in required.');
+  }
+  return request('paper-update', { body: payload, bearerToken: studentToken });
+}
+
+export async function submitContactInquiry(payload) {
+  return request('contact-submit', { body: payload });
+}
+
+export async function fetchContactInquiriesOnServer(user) {
+  assertAdminRole(user);
+  const data = await request('contact-list', { read: true });
+  return data.inquiries || [];
+}
+
+export async function fetchAuditLogsOnServer(user) {
+  assertAdminRole(user);
+  const data = await request('audit-list', { read: true });
+  return data.logs || [];
 }
 
 export async function getFileSignedUrl(fileId, studentToken = '') {
@@ -121,10 +144,13 @@ export async function getFileSignedUrl(fileId, studentToken = '') {
   });
 }
 
-export async function reviewPaperOnServer({ user, paperId, publicationStatus, approvalStatus, adminNotes }) {
-  assertAdminRole(user);
+export async function reviewPaperOnServer({ user, paperId, publicationStatus, approvalStatus, adminNotes, studentToken = '' }) {
+  if (user?.role !== 'admin' && user?.role !== 'faculty') {
+    throw new Error('Unauthorized: Administrator or Faculty review permission required.');
+  }
   const data = await request('paper-review', {
     body: { id: paperId, publicationStatus, approvalStatus, adminNotes },
+    bearerToken: user?.role === 'faculty' ? studentToken : '',
   });
   return data.paper;
 }

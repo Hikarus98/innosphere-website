@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { Award, CheckCircle2, FilePlus2, FileUp, FolderOpen, LogIn, UserCheck } from 'lucide-react';
-import { submitResearchPaper, getPaperSignedUrl } from '../services/researchService';
-import { DEPARTMENTS, PAPER_CATEGORIES, fileToBase64, validatePdfFile } from '../utils/validation';
+import { Award, CheckCircle2, Edit3, FilePlus2, FileUp, FolderOpen, LogIn, UserCheck } from 'lucide-react';
+import { getPaperSignedUrl, reviewPaperOnServer, submitResearchPaper, updateResearchPaper } from '../services/researchService';
+import { PROGRAMS, fileToBase64, validatePdfFile } from '../utils/validation';
 
 export function ProfileView({
   user,
@@ -20,13 +20,15 @@ export function ProfileView({
     setEditing(false);
   };
 
+  const membership = studentRecords?.memberships?.[0] || null;
+
   return (
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
         <div>
           <h1 style={{ fontSize: '1.75rem', marginBottom: '0.25rem' }}>My Profile</h1>
           <p style={{ color: 'var(--text-secondary)', fontSize: '0.92rem' }}>
-            Manage your academic identity, verified student account, and submission statuses.
+            UICSA ResearchVerse identity, membership status, and submission tracking.
           </p>
         </div>
         <button
@@ -57,15 +59,15 @@ export function ProfileView({
                 />
               </div>
               <div className="form-field">
-                <label className="form-label" htmlFor="prof-dept">Department</label>
+                <label className="form-label" htmlFor="prof-prog">Program (UICSA)</label>
                 <select
-                  id="prof-dept"
+                  id="prof-prog"
                   className="form-select"
                   value={draft.department}
                   onChange={(e) => setDraft({ ...draft, department: e.target.value })}
                 >
-                  {DEPARTMENTS.map((d) => (
-                    <option key={d} value={d}>{d}</option>
+                  {PROGRAMS.map((p) => (
+                    <option key={p} value={p}>{p}</option>
                   ))}
                 </select>
               </div>
@@ -99,15 +101,15 @@ export function ProfileView({
                 </div>
                 <div>
                   <h2 style={{ fontSize: '1.3rem' }}>{user.name}</h2>
-                  <p style={{ color: 'var(--accent-cyan)', fontSize: '0.88rem' }}>
-                    {studentSession?.user?.email || 'Not signed in'} &bull; {user.department}
+                  <p style={{ color: '#67E8F9', fontSize: '0.88rem' }}>
+                    {studentSession?.user?.email || 'Not signed in'} &bull; UICSA ({user.department})
                   </p>
                 </div>
               </div>
 
               {!studentSession && (
                 <button type="button" className="btn btn--primary btn--sm" onClick={onOpenStudentAuth}>
-                  <LogIn size={14} /> Sign In with @gnuindia.org
+                  <LogIn size={14} /> Login with @gnuindia.org
                 </button>
               )}
             </>
@@ -117,11 +119,11 @@ export function ProfileView({
         <div style={{ display: 'grid', gap: '1rem', alignContent: 'start' }}>
           <div className="card">
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.6rem' }}>
-              <UserCheck size={18} color="#38bdf8" />
-              <h3 style={{ fontSize: '1.05rem' }}>My Applications &amp; Papers</h3>
+              <UserCheck size={18} color="#67E8F9" />
+              <h3 style={{ fontSize: '1.05rem' }}>Membership &amp; Papers</h3>
             </div>
-            <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginBottom: '0.5rem' }}>
-              Membership Applications: <strong>{studentRecords?.memberships?.length ?? 0}</strong>
+            <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginBottom: '0.45rem' }}>
+              Membership Status: <strong>{membership ? `${membership.status} (${membership.referenceId})` : 'Not Applied'}</strong>
             </p>
             <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
               Research Papers: <strong>{submissions.length}</strong>
@@ -130,13 +132,13 @@ export function ProfileView({
 
           <div className="card">
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.6rem' }}>
-              <Award size={18} color="#fbbf24" />
-              <h3 style={{ fontSize: '1.05rem' }}>Account Verification</h3>
+              <Award size={18} color="#A78BFA" />
+              <h3 style={{ fontSize: '1.05rem' }}>Verified Role</h3>
             </div>
             <p style={{ color: 'var(--text-muted)', fontSize: '0.88rem' }}>
               {studentSession
-                ? `Verified institutional identity: ${studentSession.user.email}`
-                : 'Sign in with your @gnuindia.org email to link your submissions and track review status.'}
+                ? `Verified university account: ${studentSession.user.email} (${user.role === 'faculty' ? 'Faculty' : user.role === 'admin' ? 'Administrator' : 'Student'})`
+                : 'Sign in with your @gnuindia.org email to manage drafts, submit papers, and track reviews.'}
             </p>
           </div>
         </div>
@@ -147,22 +149,26 @@ export function ProfileView({
 
 export function SubmissionsView({
   submissions = [],
+  userRole = 'student',
   studentSession,
   onOpenStudentAuth,
   onPaperSubmitted,
 }) {
+  const [editingId, setEditingId] = useState('');
   const [title, setTitle] = useState('');
   const [abstract, setAbstract] = useState('');
-  const [authors, setAuthors] = useState('');
-  const [department, setDepartment] = useState(DEPARTMENTS[0]);
-  const [academicYear, setAcademicYear] = useState('2026');
-  const [category, setCategory] = useState('Present');
+  const [studentAuthors, setStudentAuthors] = useState('');
+  const [facultyMentor, setFacultyMentor] = useState('');
+  const [program, setProgram] = useState(PROGRAMS[0]);
+  const [publicationYear, setPublicationYear] = useState(String(new Date().getFullYear()));
   const [keywords, setKeywords] = useState('');
+  const [doi, setDoi] = useState('');
   const [consentToPublish, setConsentToPublish] = useState(false);
   const [pdfFile, setPdfFile] = useState(null);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [justSubmitted, setJustSubmitted] = useState(false);
+  const [justSavedMsg, setJustSavedMsg] = useState('');
+  const [reviewNotes, setReviewNotes] = useState({});
 
   const handleFileChange = async (e) => {
     const file = e.target.files?.[0];
@@ -180,47 +186,75 @@ export function SubmissionsView({
     setPdfFile(file);
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const resetForm = () => {
+    setEditingId('');
+    setTitle('');
+    setAbstract('');
+    setStudentAuthors('');
+    setFacultyMentor('');
+    setKeywords('');
+    setDoi('');
+    setPdfFile(null);
+  };
+
+  const submitWithStatus = async (publicationStatus) => {
     setError('');
+    setJustSavedMsg('');
     if (!studentSession?.accessToken) {
       onOpenStudentAuth?.();
       return;
     }
-    if (!pdfFile) {
-      setError('Please upload a valid PDF file.');
-      return;
-    }
     setSubmitting(true);
     try {
-      const contentBase64 = await fileToBase64(pdfFile);
-      await submitResearchPaper({
-        studentToken: studentSession.accessToken,
-        payload: {
-          title: title.trim(),
-          abstract: abstract.trim(),
-          authors: authors.trim() || studentSession.user.email,
-          department,
-          academicYear: academicYear.trim(),
-          category,
-          keywords,
-          consentToPublish,
-          pdf: {
-            filename: pdfFile.name,
-            mimeType: 'application/pdf',
-            contentBase64,
+      if (editingId) {
+        await updateResearchPaper({
+          studentToken: studentSession.accessToken,
+          payload: {
+            id: editingId,
+            title: title.trim(),
+            abstract: abstract.trim(),
+            studentAuthors: studentAuthors.trim() || studentSession.user.email,
+            facultyMentor: facultyMentor.trim(),
+            program,
+            publicationYear: publicationYear.trim(),
+            keywords,
+            doi: doi.trim(),
+            publicationStatus,
+            consentToPublish,
           },
-        },
-      });
-      setTitle('');
-      setAbstract('');
-      setAuthors('');
-      setKeywords('');
-      setPdfFile(null);
-      setJustSubmitted(true);
+        });
+        setJustSavedMsg(publicationStatus === 'Draft' ? 'Draft updated.' : 'Paper resubmitted for review.');
+      } else {
+        if (!pdfFile) {
+          setError('Please upload a valid PDF file (up to 25 MB).');
+          setSubmitting(false);
+          return;
+        }
+        const contentBase64 = await fileToBase64(pdfFile);
+        await submitResearchPaper({
+          studentToken: studentSession.accessToken,
+          payload: {
+            title: title.trim(),
+            abstract: abstract.trim(),
+            studentAuthors: studentAuthors.trim() || studentSession.user.email,
+            facultyMentor: facultyMentor.trim(),
+            program,
+            publicationYear: publicationYear.trim(),
+            keywords,
+            doi: doi.trim(),
+            publicationStatus,
+            consentToPublish,
+            pdf: { filename: pdfFile.name, mimeType: 'application/pdf', contentBase64 },
+          },
+        });
+        setJustSavedMsg(
+          publicationStatus === 'Draft' ? 'Saved as Draft.' : 'Submitted! Pending faculty & admin review.'
+        );
+      }
+      resetForm();
       onPaperSubmitted?.();
     } catch (err) {
-      setError(err.message || 'Failed to submit research paper.');
+      setError(err.message || 'Failed to save research paper.');
     } finally {
       setSubmitting(false);
     }
@@ -228,17 +262,18 @@ export function SubmissionsView({
 
   return (
     <div>
-      <h1 style={{ fontSize: '1.75rem', marginBottom: '0.35rem' }}>Submit Research Paper</h1>
+      <h1 style={{ fontSize: '1.75rem', marginBottom: '0.35rem' }}>
+        {userRole === 'faculty' ? 'Faculty Research & Review Portal' : 'My Research Papers'}
+      </h1>
       <p style={{ color: 'var(--text-secondary)', fontSize: '0.92rem', marginBottom: '1.5rem' }}>
-        Upload a research paper PDF under your verified <code>@gnuindia.org</code> account. Papers
-        remain private until approved by an administrator.
+        Submit UICSA research papers (PDF up to 25 MB), save drafts, and track review status.
       </p>
 
       <div className="rv-two-col">
         <div className="card">
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem' }}>
-            <FilePlus2 size={18} color="#38bdf8" />
-            <h2 style={{ fontSize: '1.15rem' }}>New Research Paper</h2>
+            <FilePlus2 size={18} color="#67E8F9" />
+            <h2 style={{ fontSize: '1.15rem' }}>{editingId ? 'Edit Draft / Revision' : 'Submit Research Paper'}</h2>
           </div>
 
           {!studentSession ? (
@@ -247,12 +282,18 @@ export function SubmissionsView({
                 Sign in with your official <code>@gnuindia.org</code> email to submit a paper.
               </p>
               <button type="button" className="btn btn--primary" onClick={onOpenStudentAuth}>
-                <LogIn size={15} /> Student Sign-In
+                <LogIn size={15} /> University Login
               </button>
             </div>
           ) : (
-            <form onSubmit={handleSubmit} style={{ display: 'grid', gap: '0.85rem' }}>
-              {justSubmitted && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                submitWithStatus('Submitted');
+              }}
+              style={{ display: 'grid', gap: '0.85rem' }}
+            >
+              {justSavedMsg && (
                 <div
                   role="status"
                   style={{
@@ -266,8 +307,8 @@ export function SubmissionsView({
                     fontSize: '0.88rem',
                   }}
                 >
-                  <CheckCircle2 size={16} color="#22c55e" />
-                  <span>Submitted! Your paper is now pending administrator review.</span>
+                  <CheckCircle2 size={16} color="#22C55E" />
+                  <span>{justSavedMsg}</span>
                 </div>
               )}
 
@@ -285,69 +326,79 @@ export function SubmissionsView({
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
                 <div className="form-field">
-                  <label className="form-label" htmlFor="paper-cat">Category *</label>
+                  <label className="form-label" htmlFor="paper-prog">Program *</label>
                   <select
-                    id="paper-cat"
+                    id="paper-prog"
                     className="form-select"
-                    value={category}
-                    onChange={(e) => setCategory(e.target.value)}
+                    value={program}
+                    onChange={(e) => setProgram(e.target.value)}
                   >
-                    {PAPER_CATEGORIES.map((c) => (
-                      <option key={c} value={c}>{c}</option>
+                    {PROGRAMS.map((p) => (
+                      <option key={p} value={p}>{p}</option>
                     ))}
                   </select>
                 </div>
 
                 <div className="form-field">
-                  <label className="form-label" htmlFor="paper-dept">Department *</label>
-                  <select
-                    id="paper-dept"
-                    className="form-select"
-                    value={department}
-                    onChange={(e) => setDepartment(e.target.value)}
-                  >
-                    {DEPARTMENTS.map((d) => (
-                      <option key={d} value={d}>{d}</option>
-                    ))}
-                  </select>
+                  <label className="form-label" htmlFor="paper-year">Publication Year</label>
+                  <input
+                    id="paper-year"
+                    type="text"
+                    className="form-input"
+                    value={publicationYear}
+                    onChange={(e) => setPublicationYear(e.target.value)}
+                  />
                 </div>
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
                 <div className="form-field">
-                  <label className="form-label" htmlFor="paper-authors">Authors (comma-separated)</label>
+                  <label className="form-label" htmlFor="paper-authors">Student Authors</label>
                   <input
                     id="paper-authors"
                     type="text"
                     className="form-input"
-                    placeholder="Your Name, Co-author"
-                    value={authors}
-                    onChange={(e) => setAuthors(e.target.value)}
+                    placeholder="Comma-separated names"
+                    value={studentAuthors}
+                    onChange={(e) => setStudentAuthors(e.target.value)}
                   />
                 </div>
-
                 <div className="form-field">
-                  <label className="form-label" htmlFor="paper-year">Academic Year</label>
+                  <label className="form-label" htmlFor="paper-mentor">Faculty Mentor</label>
                   <input
-                    id="paper-year"
+                    id="paper-mentor"
                     type="text"
                     className="form-input"
-                    value={academicYear}
-                    onChange={(e) => setAcademicYear(e.target.value)}
+                    placeholder="Optional mentor name"
+                    value={facultyMentor}
+                    onChange={(e) => setFacultyMentor(e.target.value)}
                   />
                 </div>
               </div>
 
-              <div className="form-field">
-                <label className="form-label" htmlFor="paper-keywords">Keywords (comma-separated)</label>
-                <input
-                  id="paper-keywords"
-                  type="text"
-                  className="form-input"
-                  placeholder="AI, Sustainability, Networks"
-                  value={keywords}
-                  onChange={(e) => setKeywords(e.target.value)}
-                />
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+                <div className="form-field">
+                  <label className="form-label" htmlFor="paper-keywords">Keywords</label>
+                  <input
+                    id="paper-keywords"
+                    type="text"
+                    className="form-input"
+                    placeholder="AI, Security, Systems"
+                    value={keywords}
+                    onChange={(e) => setKeywords(e.target.value)}
+                  />
+                </div>
+                <div className="form-field">
+                  <label className="form-label" htmlFor="paper-doi">Optional DOI</label>
+                  <input
+                    id="paper-doi"
+                    type="text"
+                    className="form-input"
+                    placeholder="10.xxxx/..."
+                    value={doi}
+                    onChange={(e) => setDoi(e.target.value)}
+                  />
+                </div>
               </div>
 
               <div className="form-field">
@@ -362,19 +413,21 @@ export function SubmissionsView({
                 />
               </div>
 
-              <div className="form-field">
-                <label className="form-label" htmlFor="paper-pdf-file">PDF Document (max 10 MB) *</label>
-                <label htmlFor="paper-pdf-file" className="btn btn--secondary btn--sm" style={{ cursor: 'pointer', width: 'fit-content' }}>
-                  <FileUp size={15} /> {pdfFile ? pdfFile.name : 'Select PDF'}
-                </label>
-                <input
-                  id="paper-pdf-file"
-                  type="file"
-                  accept=".pdf,application/pdf"
-                  onChange={handleFileChange}
-                  style={{ display: 'none' }}
-                />
-              </div>
+              {!editingId && (
+                <div className="form-field">
+                  <label className="form-label" htmlFor="paper-pdf-file">PDF Document (max 25 MB) *</label>
+                  <label htmlFor="paper-pdf-file" className="btn btn--secondary btn--sm" style={{ cursor: 'pointer', width: 'fit-content' }}>
+                    <FileUp size={15} /> {pdfFile ? pdfFile.name : 'Select PDF'}
+                  </label>
+                  <input
+                    id="paper-pdf-file"
+                    type="file"
+                    accept=".pdf,application/pdf"
+                    onChange={handleFileChange}
+                    style={{ display: 'none' }}
+                  />
+                </div>
+              )}
 
               <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.88rem' }}>
                 <input
@@ -382,27 +435,44 @@ export function SubmissionsView({
                   checked={consentToPublish}
                   onChange={(e) => setConsentToPublish(e.target.checked)}
                 />
-                <span>Consent to publish if approved</span>
+                <span>Consent to publish on ResearchVerse if approved</span>
               </label>
 
               {error && <p role="alert" className="form-error">{error}</p>}
 
-              <button type="submit" className="btn btn--primary" disabled={submitting}>
-                {submitting ? 'Uploading PDF...' : 'Submit Research Paper'}
-              </button>
+              <div style={{ display: 'flex', gap: '0.55rem', flexWrap: 'wrap' }}>
+                <button type="submit" className="btn btn--primary" disabled={submitting}>
+                  {submitting ? 'Submitting...' : editingId ? 'Resubmit Paper' : 'Submit for Review'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--secondary"
+                  disabled={submitting}
+                  onClick={() => submitWithStatus('Draft')}
+                >
+                  Save Draft
+                </button>
+                {editingId && (
+                  <button type="button" className="btn btn--ghost" onClick={resetForm}>
+                    Cancel Edit
+                  </button>
+                )}
+              </div>
             </form>
           )}
         </div>
 
         <div className="card">
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem' }}>
-            <FolderOpen size={18} color="#38bdf8" />
-            <h2 style={{ fontSize: '1.15rem' }}>My Submissions ({submissions.length})</h2>
+            <FolderOpen size={18} color="#67E8F9" />
+            <h2 style={{ fontSize: '1.15rem' }}>
+              {userRole === 'faculty' ? `Assigned & Repository Submissions (${submissions.length})` : `My Submissions (${submissions.length})`}
+            </h2>
           </div>
 
           {submissions.length === 0 ? (
             <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>
-              No submissions yet. Your uploaded papers and their review status will appear here.
+              No submissions yet. Your drafts, submitted papers, and reviewer feedback appear here.
             </p>
           ) : (
             <div style={{ display: 'grid', gap: '0.8rem' }}>
@@ -412,34 +482,102 @@ export function SubmissionsView({
                   style={{
                     padding: '0.85rem',
                     borderRadius: 'var(--radius-sm)',
-                    background: 'rgba(5, 11, 28, 0.55)',
+                    background: 'rgba(255,255,255,0.03)',
                     border: '1px solid var(--border-subtle)',
                   }}
                 >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem', marginBottom: '0.35rem' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem', marginBottom: '0.35rem', flexWrap: 'wrap' }}>
                     <strong style={{ fontSize: '0.95rem' }}>{sub.title}</strong>
-                    <span className="badge">{sub.publicationStatus || sub.status}</span>
+                    <span className="badge">{sub.publicationStatus}</span>
                   </div>
-                  <p style={{ fontSize: '0.82rem', color: 'var(--accent-cyan)', marginBottom: '0.35rem' }}>
-                    {sub.category} &bull; {sub.department}
+                  <p style={{ fontSize: '0.82rem', color: '#67E8F9', marginBottom: '0.35rem' }}>
+                    {sub.program} &bull; {sub.publicationYear}
                   </p>
-                  {sub.adminNotes && (
-                    <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
-                      Admin Notes: {sub.adminNotes}
+                  {sub.reviewerFeedback && (
+                    <p style={{ fontSize: '0.82rem', color: '#FBBF24', marginBottom: '0.45rem' }}>
+                      Feedback: {sub.reviewerFeedback}
                     </p>
                   )}
-                  {sub.pdfFileId && (
-                    <button
-                      type="button"
-                      className="btn btn--secondary btn--sm"
-                      style={{ marginTop: '0.5rem' }}
-                      onClick={async () => {
-                        const { signedUrl } = await getPaperSignedUrl(sub.id, studentSession?.accessToken || '');
-                        window.open(signedUrl, '_blank', 'noopener,noreferrer');
-                      }}
-                    >
-                      Download My PDF
-                    </button>
+                  <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', marginTop: '0.45rem' }}>
+                    {sub.pdfFileId && (
+                      <button
+                        type="button"
+                        className="btn btn--secondary btn--sm"
+                        onClick={async () => {
+                          const { signedUrl } = await getPaperSignedUrl(sub.id, studentSession?.accessToken || '', 'download');
+                          window.open(signedUrl, '_blank', 'noopener,noreferrer');
+                        }}
+                      >
+                        Download PDF
+                      </button>
+                    )}
+                    {['Draft', 'Revision Requested'].includes(sub.publicationStatus) && (
+                      <button
+                        type="button"
+                        className="btn btn--secondary btn--sm"
+                        onClick={() => {
+                          setEditingId(sub.id);
+                          setTitle(sub.title);
+                          setAbstract(sub.abstract);
+                          setStudentAuthors((sub.studentAuthors || []).join(', '));
+                          setFacultyMentor(sub.facultyMentor || '');
+                          setProgram(sub.program || PROGRAMS[0]);
+                          setPublicationYear(sub.publicationYear || '');
+                          setKeywords((sub.keywords || []).join(', '));
+                          setDoi(sub.doi || '');
+                        }}
+                      >
+                        <Edit3 size={13} /> Edit
+                      </button>
+                    )}
+                  </div>
+
+                  {userRole === 'faculty' && (
+                    <div style={{ marginTop: '0.65rem', paddingTop: '0.65rem', borderTop: '1px solid var(--border-subtle)', display: 'grid', gap: '0.45rem' }}>
+                      <input
+                        type="text"
+                        className="form-input"
+                        placeholder="Faculty review feedback..."
+                        value={reviewNotes[sub.id] || ''}
+                        onChange={(e) => setReviewNotes((p) => ({ ...p, [sub.id]: e.target.value }))}
+                      />
+                      <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          className="btn btn--secondary btn--sm"
+                          onClick={async () => {
+                            await reviewPaperOnServer({
+                              user: { role: 'faculty' },
+                              studentToken: studentSession?.accessToken || '',
+                              paperId: sub.id,
+                              publicationStatus: 'Revision Requested',
+                              approvalStatus: 'Pending',
+                              adminNotes: reviewNotes[sub.id] || '',
+                            });
+                            onPaperSubmitted?.();
+                          }}
+                        >
+                          Request Revision
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn--primary btn--sm"
+                          onClick={async () => {
+                            await reviewPaperOnServer({
+                              user: { role: 'faculty' },
+                              studentToken: studentSession?.accessToken || '',
+                              paperId: sub.id,
+                              publicationStatus: 'Approved',
+                              approvalStatus: 'Pending',
+                              adminNotes: reviewNotes[sub.id] || 'Recommended for approval by Faculty.',
+                            });
+                            onPaperSubmitted?.();
+                          }}
+                        >
+                          Recommend Approval
+                        </button>
+                      </div>
+                    </div>
                   )}
                 </div>
               ))}

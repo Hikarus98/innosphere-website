@@ -1,10 +1,11 @@
 import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import {
-  STUDENT_EMAIL_ERROR,
-  VALID_DEPARTMENTS,
+  PROGRAMS,
+  getStudentEmailError,
   VALID_MEMBERSHIP_STATUSES,
   VALID_PAPER_STATUSES,
   classifyEventStatus,
+  validateContactPayload,
   validateDiscussionPayload,
   validateEventPayload,
   validateGnuIndiaEmail,
@@ -19,7 +20,10 @@ import {
 const RECORDS = 'innosphere_records';
 const SESSIONS = 'innosphere_admin_sessions';
 const ADMINS = 'innosphere_admins';
+const FACULTY = 'innosphere_faculty';
 const CMS = 'innosphere_cms';
+const CONTACTS = 'contact_inquiries';
+const AUDITS = 'audit_logs';
 const BUCKET = 'innosphere-team';
 const PAPERS_BUCKET = 'research-papers';
 const COOKIE = '__Secure-inno-admin';
@@ -77,6 +81,15 @@ async function safeRest(table, options) {
   } catch {
     return [];
   }
+}
+
+async function logAudit(actorRole, action, targetId = '', details = {}) {
+  try {
+    await rest(AUDITS, {
+      method: 'POST',
+      body: { id: 'aud-' + randomUUID(), actor_role: actorRole, action, target_id: targetId, details, created_at: now() },
+    });
+  } catch {}
 }
 
 async function rows(kind, id) {
@@ -151,9 +164,6 @@ function valid(validator, body, options) {
   const result = validator(body, options);
   if (!result.ok) fail(400, result.error);
   const d = result.data;
-  for (const field of ['author', 'type', 'era', 'domain', 'category']) {
-    if (typeof d[field] === 'string' && d[field].length > 150) fail(400, 'A field exceeds the maximum length.');
-  }
   if (d.link) {
     try {
       const u = new URL(d.link);
@@ -196,7 +206,7 @@ async function requireAdmin(req) {
   if (!(await admin(req))) fail(401, 'Administrator login required.');
 }
 
-async function resolveStudent(req) {
+async function resolveUniversityUser(req) {
   const authHeader = req.headers.authorization || '';
   const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
   if (!bearer) return null;
@@ -209,31 +219,28 @@ async function resolveStudent(req) {
   const sbUser = await userRes.json();
   const check = validateGnuIndiaEmail(sbUser?.email || '');
   if (!sbUser?.id || !check.valid) return null;
+
+  const facultyRows = await safeRest(FACULTY, {
+    query: { user_id: 'eq.' + sbUser.id, select: 'user_id,designation', limit: '1' },
+  });
+  const isFaculty = Array.isArray(facultyRows) && facultyRows.length === 1;
+
   return {
     id: sbUser.id,
     email: check.email,
     fullName: sbUser.user_metadata?.full_name || '',
+    role: isFaculty ? 'faculty' : 'student',
+    designation: isFaculty ? facultyRows[0].designation : '',
   };
 }
 
-async function requireStudent(req) {
+async function requireUniversityUser(req) {
   const authHeader = req.headers.authorization || '';
   const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-  if (!bearer) fail(401, 'Student sign-in required.');
-  const { url, key } = config();
-  const userRes = await fetch(new URL('/auth/v1/user', url), {
-    headers: { apikey: key, Authorization: 'Bearer ' + bearer },
-    signal: AbortSignal.timeout(7000),
-  });
-  if (!userRes.ok) fail(401, 'Invalid or expired student session.');
-  const sbUser = await userRes.json();
-  const check = validateGnuIndiaEmail(sbUser?.email || '');
-  if (!sbUser?.id || !check.valid) fail(403, STUDENT_EMAIL_ERROR);
-  return {
-    id: sbUser.id,
-    email: check.email,
-    fullName: sbUser.user_metadata?.full_name || '',
-  };
+  if (!bearer) fail(401, 'University sign-in required.');
+  const user = await resolveUniversityUser(req);
+  if (!user) fail(403, getStudentEmailError());
+  return user;
 }
 
 function sameOrigin(req) {
@@ -311,6 +318,7 @@ async function login(req, res, body) {
     body: { token_hash: hash(value), expires_at: expiresAt, admin_user_id: allowed.user_id },
   });
   setCookie(res, value, SESSION_SECONDS);
+  await logAudit('admin', 'admin-login', allowed.user_id, {});
   return { ok: true, expiresAt };
 }
 
@@ -319,19 +327,23 @@ function mapPaperRow(row) {
     id: row.id,
     title: row.title,
     abstract: row.abstract,
-    authors: row.authors || [],
-    department: row.department,
-    academicYear: row.academic_year || '',
-    category: row.category,
+    studentAuthors: row.student_authors?.length ? row.student_authors : row.authors || [],
+    facultyAuthors: row.faculty_authors || [],
+    facultyMentor: row.faculty_mentor || '',
+    program: row.program || row.department || 'BCA',
+    publicationYear: row.publication_year || row.academic_year || '',
     keywords: row.keywords || [],
+    doi: row.doi || '',
+    externalUrl: row.external_url || '',
     publicationStatus: row.publication_status,
     approvalStatus: row.approval_status,
     pdfFileId: row.pdf_file_id || null,
-    coverImageUrl: row.cover_image_url || '',
+    viewCount: Number(row.view_count || 0),
+    downloadCount: Number(row.download_count || 0),
+    reviewerFeedback: row.reviewer_feedback || row.admin_notes || '',
     submissionDate: row.submission_date || row.created_at,
     ownerId: row.owner_id || null,
     consentToPublish: Boolean(row.consent_to_publish),
-    adminNotes: row.admin_notes || '',
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -342,15 +354,17 @@ function mapMembershipRow(row) {
     referenceId: row.reference_id,
     userId: row.user_id || null,
     fullName: row.full_name,
+    rollNumber: row.roll_number || '',
     email: row.email,
+    mobileNumber: row.mobile_number || '',
     department: row.department,
+    program: row.program || '',
     yearOfStudy: row.year_of_study,
     preferredDomain: row.preferred_domain,
     skills: row.skills,
     motivation: row.motivation,
     status: row.status || 'New',
     consentToPublish: Boolean(row.consent_to_publish),
-    paperFileId: row.paper_file_id || null,
     adminNotes: row.admin_notes || '',
     allowResubmit: Boolean(row.allow_resubmit),
     submittedAt: row.submitted_at,
@@ -390,7 +404,7 @@ async function countMemberships() {
 
 async function getState(req) {
   const authorized = await admin(req);
-  const student = authorized ? null : await resolveStudent(req).catch(() => null);
+  const uniUser = authorized ? null : await resolveUniversityUser(req).catch(() => null);
 
   const [topicsRaw, eventsRaw, discussions, team, submissions, membershipCount, paperRows, cmsRows] =
     await Promise.all([
@@ -401,28 +415,29 @@ async function getState(req) {
       authorized ? rows('submission') : Promise.resolve([]),
       authorized ? countMemberships() : Promise.resolve(null),
       safeRest('research_papers', {
-        query: authorized
-          ? { select: '*', order: 'submission_date.desc' }
-          : student
-            ? {
-                select: '*',
-                or: `(and(publication_status.eq.Published,approval_status.eq.Approved),owner_id.eq.${student.id})`,
-                order: 'submission_date.desc',
-              }
-            : {
-                select: '*',
-                publication_status: 'eq.Published',
-                approval_status: 'eq.Approved',
-                order: 'submission_date.desc',
-              },
+        query:
+          authorized || uniUser?.role === 'faculty'
+            ? { select: '*', order: 'submission_date.desc' }
+            : uniUser
+              ? {
+                  select: '*',
+                  or: `(and(publication_status.eq.Published,approval_status.eq.Approved),owner_id.eq.${uniUser.id})`,
+                  order: 'submission_date.desc',
+                }
+              : {
+                  select: '*',
+                  publication_status: 'eq.Published',
+                  approval_status: 'eq.Approved',
+                  order: 'submission_date.desc',
+                },
       }),
       safeRest(CMS, { query: { select: '*', order: 'created_at.desc' } }),
     ]);
 
   const topics = topicsRaw.filter((t) => t.era !== 'Special Research');
   const events = eventsRaw
-    .map((e) => ({ ...e, classification: classifyEventStatus(e) }))
-    .filter((e) => authorized || e.published !== false);
+    .map((e) => ({ ...e, status: classifyEventStatus(e) }))
+    .filter((e) => authorized || (e.published !== false && !e.archived));
 
   const researchPapers = (Array.isArray(paperRows) ? paperRows : []).map(mapPaperRow);
   const nowMs = Date.now();
@@ -430,7 +445,7 @@ async function getState(req) {
   const projects = cmsList
     .filter((r) => r.kind === 'project')
     .map((r) => r.payload)
-    .filter((p) => authorized || p.published);
+    .filter((p) => authorized || p.published !== false);
   const announcements = cmsList
     .filter((r) => r.kind === 'announcement')
     .map((r) => r.payload)
@@ -450,8 +465,6 @@ async function getState(req) {
     projects,
     announcements,
     siteSettings,
-    questions: [],
-    feedItems: [],
     analytics: {
       membershipCount,
       submissionCount: authorized ? submissions.length : null,
@@ -513,6 +526,7 @@ async function teamMutation(action, body) {
   if (action === 'team-delete') {
     await remove('team', id);
     await cleanupPhoto(existing.imageUrl);
+    await logAudit('admin', 'team-delete', id, {});
     return { ok: true };
   }
   const clean = valid(validateTeamMemberPayload, body, { partial: !!existing });
@@ -525,6 +539,7 @@ async function teamMutation(action, body) {
   try {
     const member = existing ? await update('team', id, record) : await add('team', record);
     if (existing && existing.imageUrl !== imageUrl) await cleanupPhoto(existing.imageUrl);
+    await logAudit('admin', action, id, { name: member.name, role: member.role });
     return { ok: true, member };
   } catch (e) {
     if (newImage) await cleanupPhoto(newImage);
@@ -548,6 +563,8 @@ export async function handleResearch(req, res, forcedAction) {
       'paper-download',
       'file-signed-url',
       'memberships-list',
+      'contact-list',
+      'audit-list',
     ];
     if (req.method !== (readActions.includes(action) ? 'GET' : 'POST')) fail(405, 'Method not allowed.');
 
@@ -571,16 +588,21 @@ export async function handleResearch(req, res, forcedAction) {
     } else if (action === 'session') {
       result = { ok: true, authenticated: await admin(req) };
     } else if (action === 'student-me') {
-      const student = await requireStudent(req);
+      const uniUser = await requireUniversityUser(req);
       const [profiles, memberships, papers, files] = await Promise.all([
-        safeRest('student_profiles', { query: { id: 'eq.' + student.id, limit: '1' } }),
-        safeRest('memberships', { query: { user_id: 'eq.' + student.id, order: 'submitted_at.desc' } }),
-        safeRest('research_papers', { query: { owner_id: 'eq.' + student.id, order: 'created_at.desc' } }),
-        safeRest('paper_files', { query: { owner_id: 'eq.' + student.id, order: 'uploaded_at.desc' } }),
+        safeRest('student_profiles', { query: { id: 'eq.' + uniUser.id, limit: '1' } }),
+        safeRest('memberships', { query: { user_id: 'eq.' + uniUser.id, order: 'submitted_at.desc' } }),
+        safeRest('research_papers', {
+          query:
+            uniUser.role === 'faculty'
+              ? { select: '*', order: 'created_at.desc' }
+              : { owner_id: 'eq.' + uniUser.id, order: 'created_at.desc' },
+        }),
+        safeRest('paper_files', { query: { owner_id: 'eq.' + uniUser.id, order: 'uploaded_at.desc' } }),
       ]);
       result = {
         ok: true,
-        student,
+        student: uniUser,
         profile: profiles[0] || null,
         records: {
           memberships: memberships.map(mapMembershipRow),
@@ -590,26 +612,28 @@ export async function handleResearch(req, res, forcedAction) {
       };
     } else if (action === 'papers-list') {
       const isAdmin = await admin(req);
-      const student = isAdmin ? null : await resolveStudent(req).catch(() => null);
-      const query = isAdmin
-        ? { select: '*', order: 'submission_date.desc' }
-        : student
-          ? {
-              select: '*',
-              or: `(and(publication_status.eq.Published,approval_status.eq.Approved),owner_id.eq.${student.id})`,
-              order: 'submission_date.desc',
-            }
-          : {
-              select: '*',
-              publication_status: 'eq.Published',
-              approval_status: 'eq.Approved',
-              order: 'submission_date.desc',
-            };
+      const uniUser = isAdmin ? null : await resolveUniversityUser(req).catch(() => null);
+      const query =
+        isAdmin || uniUser?.role === 'faculty'
+          ? { select: '*', order: 'submission_date.desc' }
+          : uniUser
+            ? {
+                select: '*',
+                or: `(and(publication_status.eq.Published,approval_status.eq.Approved),owner_id.eq.${uniUser.id})`,
+                order: 'submission_date.desc',
+              }
+            : {
+                select: '*',
+                publication_status: 'eq.Published',
+                approval_status: 'eq.Approved',
+                order: 'submission_date.desc',
+              };
       const rowsData = await safeRest('research_papers', { query });
       result = { ok: true, papers: (Array.isArray(rowsData) ? rowsData : []).map(mapPaperRow) };
     } else if (action === 'paper-download') {
       await rate(req, 'paper-download', 60);
       const paperId = urlObj.searchParams.get('id') || '';
+      const mode = urlObj.searchParams.get('mode') === 'view' ? 'view' : 'download';
       if (!paperId) fail(400, 'Paper ID is required.');
       const paperRows = await (await rest('research_papers', { query: { id: 'eq.' + paperId, limit: '1' } })).json();
       const paper = paperRows[0];
@@ -617,8 +641,8 @@ export async function handleResearch(req, res, forcedAction) {
       const isPublic = paper.publication_status === 'Published' && paper.approval_status === 'Approved';
       if (!isPublic) {
         const isAdmin = await admin(req);
-        const student = isAdmin ? null : await resolveStudent(req).catch(() => null);
-        if (!isAdmin && (!student || student.id !== paper.owner_id)) {
+        const uniUser = isAdmin ? null : await resolveUniversityUser(req).catch(() => null);
+        if (!isAdmin && uniUser?.role !== 'faculty' && (!uniUser || uniUser.id !== paper.owner_id)) {
           fail(403, 'Access denied to private research paper.');
         }
       }
@@ -626,6 +650,11 @@ export async function handleResearch(req, res, forcedAction) {
       const file = fileRows[0];
       if (!file) fail(404, 'File metadata not found.');
       const signedUrl = await createSignedPdfUrl(file.storage_path, 120);
+      const countPatch =
+        mode === 'view'
+          ? { view_count: Number(paper.view_count || 0) + 1 }
+          : { download_count: Number(paper.download_count || 0) + 1 };
+      await rest('research_papers', { method: 'PATCH', query: { id: 'eq.' + paperId }, body: countPatch }).catch(() => {});
       result = { ok: true, signedUrl, filename: file.original_filename };
     } else if (action === 'file-signed-url') {
       await rate(req, 'file-download', 60);
@@ -637,8 +666,8 @@ export async function handleResearch(req, res, forcedAction) {
       const isAdmin = await admin(req);
       let authorized = isAdmin;
       if (!authorized) {
-        const student = await resolveStudent(req).catch(() => null);
-        if (student && student.id === file.owner_id) authorized = true;
+        const uniUser = await resolveUniversityUser(req).catch(() => null);
+        if (uniUser && (uniUser.id === file.owner_id || uniUser.role === 'faculty')) authorized = true;
       }
       if (!authorized) fail(403, 'Access denied to private file.');
       const signedUrl = await createSignedPdfUrl(file.storage_path, 120);
@@ -648,6 +677,14 @@ export async function handleResearch(req, res, forcedAction) {
       const r = await rest('memberships', { query: { select: '*', order: 'submitted_at.desc' } });
       const list = await r.json();
       result = { ok: true, memberships: (Array.isArray(list) ? list : []).map(mapMembershipRow) };
+    } else if (action === 'contact-list') {
+      await requireAdmin(req);
+      const list = await safeRest(CONTACTS, { query: { select: '*', order: 'created_at.desc' } });
+      result = { ok: true, inquiries: Array.isArray(list) ? list : [] };
+    } else if (action === 'audit-list') {
+      await requireAdmin(req);
+      const list = await safeRest(AUDITS, { query: { select: '*', order: 'created_at.desc', limit: '100' } });
+      result = { ok: true, logs: Array.isArray(list) ? list : [] };
     } else {
       sameOrigin(req);
       const b = input(req);
@@ -657,33 +694,49 @@ export async function handleResearch(req, res, forcedAction) {
         if (token(req)) await rest(SESSIONS, { method: 'DELETE', query: { token_hash: 'eq.' + hash(token(req)) } });
         setCookie(res, '', 0);
         result = { ok: true };
+      } else if (action === 'contact-submit') {
+        if (b._hp) fail(400, 'Invalid request.');
+        await rate(req, 'contact-submit', 10);
+        const clean = valid(validateContactPayload, b);
+        const rec = {
+          id: 'INQ-' + randomUUID(),
+          full_name: clean.fullName,
+          email: clean.email,
+          subject: clean.subject,
+          category: clean.category,
+          message: clean.message,
+          status: 'Open',
+          created_at: now(),
+        };
+        await rest(CONTACTS, { method: 'POST', body: rec });
+        result = { ok: true, id: rec.id };
       } else if (action === 'student-sync') {
-        const student = await requireStudent(req);
-        const dept = typeof b.department === 'string' ? b.department.trim() : '';
-        if (dept && !VALID_DEPARTMENTS.includes(dept)) fail(400, 'Invalid department.');
+        const uniUser = await requireUniversityUser(req);
+        const prog = typeof b.program === 'string' ? b.program.trim() : '';
+        if (prog && !PROGRAMS.includes(prog)) fail(400, 'Invalid program.');
         const profileRes = await rest('student_profiles', {
           method: 'POST',
           body: {
-            id: student.id,
-            email: student.email,
-            full_name: typeof b.fullName === 'string' ? b.fullName.trim().slice(0, 120) : student.fullName,
-            department: dept,
+            id: uniUser.id,
+            email: uniUser.email,
+            full_name: typeof b.fullName === 'string' ? b.fullName.trim().slice(0, 120) : uniUser.fullName,
+            department: prog,
             academic_year: typeof b.academicYear === 'string' ? b.academicYear.trim().slice(0, 80) : '',
             updated_at: now(),
           },
           headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
         });
-        result = { ok: true, student, profile: (await profileRes.json())[0] || null };
+        result = { ok: true, student: uniUser, profile: (await profileRes.json())[0] || null };
       } else if (action === 'paper-submit') {
         await rate(req, 'paper-submit', 15);
-        const student = await requireStudent(req);
+        const uniUser = await requireUniversityUser(req);
         const paperCheck = validatePaperPayload(b);
         if (!paperCheck.ok) fail(400, paperCheck.error);
         const pdfCheck = validatePdfPayload(b.pdf);
         if (!pdfCheck.ok) fail(400, pdfCheck.error);
 
         const fileId = randomUUID();
-        const storagePath = `papers/${student.id}/${fileId}.pdf`;
+        const storagePath = `papers/${uniUser.id}/${fileId}.pdf`;
         await request(`/storage/v1/object/${PAPERS_BUCKET}/${storagePath}`, {
           method: 'POST',
           raw: pdfCheck.buffer,
@@ -703,7 +756,7 @@ export async function handleResearch(req, res, forcedAction) {
               mime_type: 'application/pdf',
               file_size: pdfCheck.size,
               uploaded_at: ts,
-              owner_id: student.id,
+              owner_id: uniUser.id,
               approval_status: 'Pending',
             },
           });
@@ -713,16 +766,23 @@ export async function handleResearch(req, res, forcedAction) {
               id: paperId,
               title: paperCheck.data.title,
               abstract: paperCheck.data.abstract,
-              authors: paperCheck.data.authors.length ? paperCheck.data.authors : [student.fullName || student.email],
-              department: paperCheck.data.department,
-              academic_year: paperCheck.data.academicYear,
-              category: paperCheck.data.category,
+              authors: paperCheck.data.studentAuthors.length ? paperCheck.data.studentAuthors : [uniUser.fullName || uniUser.email],
+              student_authors: paperCheck.data.studentAuthors.length ? paperCheck.data.studentAuthors : [uniUser.fullName || uniUser.email],
+              faculty_authors: paperCheck.data.facultyAuthors,
+              faculty_mentor: paperCheck.data.facultyMentor,
+              department: paperCheck.data.program,
+              program: paperCheck.data.program,
+              academic_year: paperCheck.data.publicationYear,
+              publication_year: paperCheck.data.publicationYear,
+              category: 'Present',
               keywords: paperCheck.data.keywords,
-              publication_status: 'Submitted',
+              doi: paperCheck.data.doi,
+              external_url: paperCheck.data.externalUrl,
+              publication_status: paperCheck.data.publicationStatus,
               approval_status: 'Pending',
               pdf_file_id: fileId,
               submission_date: ts,
-              owner_id: student.id,
+              owner_id: uniUser.id,
               consent_to_publish: paperCheck.data.consentToPublish,
               created_at: ts,
               updated_at: ts,
@@ -730,26 +790,86 @@ export async function handleResearch(req, res, forcedAction) {
             headers: { Prefer: 'return=representation' },
           });
           const created = (await pRes.json())[0];
-          await rest('paper_files', {
-            method: 'PATCH',
-            query: { id: 'eq.' + fileId },
-            body: { paper_id: paperId },
-          });
+          await rest('paper_files', { method: 'PATCH', query: { id: 'eq.' + fileId }, body: { paper_id: paperId } });
           result = { ok: true, paper: mapPaperRow(created) };
         } catch (err) {
           await request(`/storage/v1/object/${PAPERS_BUCKET}/${storagePath}`, { method: 'DELETE' }).catch(() => {});
           throw err;
         }
+      } else if (action === 'paper-update') {
+        const uniUser = await requireUniversityUser(req);
+        const paperId = idFrom(b);
+        const existingRows = await (await rest('research_papers', { query: { id: 'eq.' + paperId, limit: '1' } })).json();
+        const existing = existingRows[0];
+        if (!existing || existing.owner_id !== uniUser.id) fail(403, 'You can only edit your own submissions.');
+        if (!['Draft', 'Revision Requested'].includes(existing.publication_status)) {
+          fail(400, 'Only Draft or Revision Requested submissions can be edited.');
+        }
+        const paperCheck = validatePaperPayload(b);
+        if (!paperCheck.ok) fail(400, paperCheck.error);
+        const r = await rest('research_papers', {
+          method: 'PATCH',
+          query: { id: 'eq.' + paperId },
+          body: {
+            title: paperCheck.data.title,
+            abstract: paperCheck.data.abstract,
+            student_authors: paperCheck.data.studentAuthors,
+            faculty_authors: paperCheck.data.facultyAuthors,
+            faculty_mentor: paperCheck.data.facultyMentor,
+            program: paperCheck.data.program,
+            department: paperCheck.data.program,
+            publication_year: paperCheck.data.publicationYear,
+            keywords: paperCheck.data.keywords,
+            doi: paperCheck.data.doi,
+            external_url: paperCheck.data.externalUrl,
+            publication_status: paperCheck.data.publicationStatus,
+            updated_at: now(),
+          },
+          headers: { Prefer: 'return=representation' },
+        });
+        result = { ok: true, paper: mapPaperRow((await r.json())[0]) };
+      } else if (action === 'paper-review') {
+        const isAdmin = await admin(req);
+        const uniUser = isAdmin ? null : await resolveUniversityUser(req).catch(() => null);
+        if (!isAdmin && uniUser?.role !== 'faculty') fail(401, 'Administrator or Faculty review permission required.');
+        const paperId = idFrom(b);
+        if (!VALID_PAPER_STATUSES.includes(b.publicationStatus)) fail(400, 'Invalid publication status.');
+        // Only admins can publish or approve directly; faculty can mark Under Review or Revision Requested or recommend Approval
+        const approvalStatus = isAdmin
+          ? ['Pending', 'Approved', 'Rejected'].includes(b.approvalStatus)
+            ? b.approvalStatus
+            : 'Pending'
+          : 'Pending';
+        const pubStatus = !isAdmin && b.publicationStatus === 'Published' ? 'Approved' : b.publicationStatus;
+
+        const feedback = typeof b.adminNotes === 'string' ? b.adminNotes.trim().slice(0, 1000) : '';
+        const r = await rest('research_papers', {
+          method: 'PATCH',
+          query: { id: 'eq.' + paperId },
+          body: {
+            publication_status: pubStatus,
+            approval_status: approvalStatus,
+            admin_notes: feedback,
+            reviewer_feedback: feedback,
+            updated_at: now(),
+          },
+          headers: { Prefer: 'return=representation' },
+        });
+        const updated = (await r.json())[0];
+        if (!updated) fail(404, 'Research paper not found.');
+        if (updated.pdf_file_id) {
+          await rest('paper_files', {
+            method: 'PATCH',
+            query: { id: 'eq.' + updated.pdf_file_id },
+            body: { approval_status: approvalStatus },
+          });
+        }
+        await logAudit(isAdmin ? 'admin' : 'faculty', 'paper-review', paperId, { pubStatus, approvalStatus });
+        result = { ok: true, paper: mapPaperRow(updated) };
       } else if (action === 'submission-add') {
         await rate(req, 'research-submission', 10);
         const clean = valid(validateSubmissionPayload, b);
-        const submission = await add('submission', {
-          id: 'SUB-' + randomUUID(),
-          ...clean,
-          status: 'Pending Review',
-          feedback: '',
-          submittedAt: now(),
-        });
+        const submission = await add('submission', { id: 'SUB-' + randomUUID(), ...clean, status: 'Pending Review', feedback: '', submittedAt: now() });
         result = { ok: true, submission };
       } else if (action === 'my-submissions') {
         await rate(req, 'submission-receipts', 30);
@@ -759,41 +879,11 @@ export async function handleResearch(req, res, forcedAction) {
       } else if (action === 'discussion-add') {
         await rate(req, 'discussion-add', 10);
         const clean = valid(validateDiscussionPayload, b);
-        const thread = await add('discussion', {
-          id: 'disc-' + randomUUID(),
-          ...clean,
-          createdAt: now().slice(0, 10),
-          replies: [],
-        });
+        const thread = await add('discussion', { id: 'disc-' + randomUUID(), ...clean, createdAt: now().slice(0, 10), replies: [] });
         result = { ok: true, thread };
       } else {
         await requireAdmin(req);
-        if (action === 'paper-review') {
-          const paperId = idFrom(b);
-          if (!VALID_PAPER_STATUSES.includes(b.publicationStatus)) fail(400, 'Invalid publication status.');
-          if (!['Pending', 'Approved', 'Rejected'].includes(b.approvalStatus)) fail(400, 'Invalid approval status.');
-          const r = await rest('research_papers', {
-            method: 'PATCH',
-            query: { id: 'eq.' + paperId },
-            body: {
-              publication_status: b.publicationStatus,
-              approval_status: b.approvalStatus,
-              admin_notes: typeof b.adminNotes === 'string' ? b.adminNotes.trim().slice(0, 1000) : '',
-              updated_at: now(),
-            },
-            headers: { Prefer: 'return=representation' },
-          });
-          const updated = (await r.json())[0];
-          if (!updated) fail(404, 'Research paper not found.');
-          if (updated.pdf_file_id) {
-            await rest('paper_files', {
-              method: 'PATCH',
-              query: { id: 'eq.' + updated.pdf_file_id },
-              body: { approval_status: b.approvalStatus },
-            });
-          }
-          result = { ok: true, paper: mapPaperRow(updated) };
-        } else if (action === 'membership-review') {
+        if (action === 'membership-review') {
           const refId = typeof b.referenceId === 'string' ? b.referenceId.trim() : '';
           if (!refId || !VALID_MEMBERSHIP_STATUSES.includes(b.status)) fail(400, 'Invalid membership review payload.');
           const r = await rest('memberships', {
@@ -809,53 +899,34 @@ export async function handleResearch(req, res, forcedAction) {
           });
           const updated = (await r.json())[0];
           if (!updated) fail(404, 'Membership application not found.');
+          await logAudit('admin', 'membership-review', refId, { status: b.status });
           result = { ok: true, membership: mapMembershipRow(updated) };
         } else if (action === 'submission-review') {
           const id = idFrom(b);
           const existing = (await rows('submission', id))[0];
           if (!existing) fail(404, 'Submission not found.');
           const clean = valid(validateReviewPayload, b);
-          result = {
-            ok: true,
-            submission: await update('submission', id, {
-              ...existing,
-              status: clean.decision,
-              feedback: clean.feedback,
-              reviewedAt: now(),
-            }),
-          };
+          result = { ok: true, submission: await update('submission', id, { ...existing, status: clean.decision, feedback: clean.feedback, reviewedAt: now() }) };
         } else if (action === 'topic-add') {
           const d = valid(validateTopicPayload, b);
-          result = {
-            ok: true,
-            topic: await add('topic', {
-              id: 'topic-' + randomUUID(),
-              title: d.title,
-              era: d.era,
-              domain: d.domain,
-              description: d.description,
-              background: d.description,
-              tags: [d.era, d.domain],
-              popularity: 1,
-              createdAt: now().slice(0, 10),
-              publications: [],
-              relatedProjects: [],
-              contributors: [d.author],
-            }),
-          };
+          result = { ok: true, topic: await add('topic', { id: 'topic-' + randomUUID(), ...d, background: d.description, tags: [d.era, d.domain], popularity: 1, createdAt: now().slice(0, 10), publications: [], relatedProjects: [], contributors: [d.author] }) };
         } else if (action === 'event-add') {
           const d = valid(validateEventPayload, b);
-          const evt = { id: 'evt-' + randomUUID(), ...d, details: d.description || 'Scheduled via ResearchVerse Admin.' };
-          result = { ok: true, event: { ...(await add('event', evt)), classification: classifyEventStatus(evt) } };
+          const evt = { id: 'evt-' + randomUUID(), ...d, details: d.description || 'Scheduled via InnoSphere Admin.' };
+          await logAudit('admin', 'event-add', evt.id, { title: evt.title });
+          result = { ok: true, event: { ...(await add('event', evt)), status: classifyEventStatus(evt) } };
         } else if (action === 'event-update') {
           const id = idFrom(b);
           const existing = (await rows('event', id))[0];
           if (!existing) fail(404, 'Event not found.');
           const d = valid(validateEventPayload, b);
           const updated = { ...existing, ...d, details: d.description || existing.details || '' };
-          result = { ok: true, event: { ...(await update('event', id, updated)), classification: classifyEventStatus(updated) } };
+          await logAudit('admin', 'event-update', id, { title: updated.title });
+          result = { ok: true, event: { ...(await update('event', id, updated)), status: classifyEventStatus(updated) } };
         } else if (action === 'event-delete') {
-          await remove('event', idFrom(b));
+          const id = idFrom(b);
+          await remove('event', id);
+          await logAudit('admin', 'event-delete', id, {});
           result = { ok: true };
         } else if (action === 'discussion-delete') {
           await remove('discussion', idFrom(b));
@@ -870,12 +941,14 @@ export async function handleResearch(req, res, forcedAction) {
             body: { kind, id, payload, updated_at: now() },
             headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
           });
-          const saved = (await r.json())[0];
-          result = { ok: true, item: saved?.payload || payload };
+          await logAudit('admin', 'cms-save', id, { kind });
+          result = { ok: true, item: (await r.json())[0]?.payload || payload };
         } else if (action === 'cms-delete') {
           const kind = typeof b.kind === 'string' ? b.kind : '';
           if (!['project', 'announcement', 'setting'].includes(kind)) fail(400, 'Invalid CMS kind.');
-          await rest(CMS, { method: 'DELETE', query: { kind: 'eq.' + kind, id: 'eq.' + idFrom(b) } });
+          const id = idFrom(b);
+          await rest(CMS, { method: 'DELETE', query: { kind: 'eq.' + kind, id: 'eq.' + id } });
+          await logAudit('admin', 'cms-delete', id, { kind });
           result = { ok: true };
         } else if (['team-add', 'team-update', 'team-delete'].includes(action)) {
           result = await teamMutation(action, b);
