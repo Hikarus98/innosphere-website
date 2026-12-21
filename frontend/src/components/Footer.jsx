@@ -1,79 +1,42 @@
-import { CLUB_INFO, CONTACT_INFO, NAV_LINKS } from '../data/siteData';
 import innoLogo from '../assets/innosphere-logo.jpg';
-import gnuFullLogo from '../assets/gnu-full-logo.jpg';
-
-const CURRENT_YEAR = new Date().getFullYear();
 
 export function Footer() {
-
   return (
-    <footer className="footer">
-      <div className="container">
-        <div className="footer__grid">
+    <footer className="footer" style={{ borderTop: '1px solid rgba(255,255,255,0.08)', background: '#03050C' }}>
+      <div
+        className="container"
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: '1rem',
+          padding: '1.75rem 1.25rem',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+          <img src={innoLogo} alt="InnoSphere" className="brand-logo-img" />
           <div>
-            <a href="#home" className="navbar__brand">
-              <img
-                src={innoLogo}
-                alt="UICSA InnoSphere Logo"
-                className="brand-logo-img"
-              />
-              <span>{CLUB_INFO.name}</span>
-            </a>
-            <p className="footer__desc" style={{ color: 'var(--accent-cyan)', fontWeight: 500 }}>
-              🔬 UICSA InnoSphere – Research &amp; Innovation Club 💡
-            </p>
-            <p className="footer__desc">
-              {CLUB_INFO.tagline} {CLUB_INFO.supportingText} An interdisciplinary college club
-              welcoming students from all departments.
-            </p>
-            <div className="university-banner-pill" style={{ marginTop: '1rem' }}>
-              <img
-                src={gnuFullLogo}
-                alt="Guru Nanak University Hyderabad - Empowering Youth"
-                className="university-banner-img"
-              />
+            <strong style={{ fontFamily: 'var(--font-display)', fontSize: '0.95rem' }}>
+              InnoSphere &bull; ResearchVerse
+            </strong>
+            <div style={{ fontSize: '0.8rem', color: '#94A3B8' }}>
+              UICSA Research &amp; Development Club &bull; Guru Nanak University
             </div>
-          </div>
-
-          <div>
-            <h3 className="footer__heading">Navigation</h3>
-            <ul className="footer__list">
-              {NAV_LINKS.map((link) => (
-                <li key={link.href}>
-                  <a href={link.href} className="footer__link">
-                    {link.label}
-                  </a>
-                </li>
-              ))}
-              <li>
-                <a href="#join" className="footer__link">
-                  Join InnoSphere
-                </a>
-              </li>
-            </ul>
-          </div>
-
-          <div>
-            <h3 className="footer__heading">Club Channels</h3>
-            <ul className="footer__list">
-              <li className="footer__link">{CONTACT_INFO.email}</li>
-              <li className="footer__link">{CONTACT_INFO.location}</li>
-              {CONTACT_INFO.socials.map((social) => (
-                <li key={social.label}>
-                  <a href={social.href} className="footer__link">
-                    {social.label}: {social.handle}
-                  </a>
-                </li>
-              ))}
-            </ul>
           </div>
         </div>
 
-        <div className="footer__bottom">
-          <span>
-            &copy; {CURRENT_YEAR} {CLUB_INFO.copyrightHolder}. Official Campus Organization Website.
-          </span>
-          <span>Built with React &amp; Vite — Ready for backend integration.</span>
+        <nav aria-label="Footer navigation" style={{ display: 'flex', gap: '1.15rem', flexWrap: 'wrap', fontSize: '0.84rem' }}>
+          <a href="#home" style={{ color: '#94A3B8' }}>Universe</a>
+          <a href="#join" style={{ color: '#94A3B8' }}>Join</a>
+          <a href="#team" style={{ color: '#94A3B8' }}>Team</a>
+          <a href="#research-papers" style={{ color: '#94A3B8' }}>Research Papers</a>
+          <a href="#activities" style={{ color: '#94A3B8' }}>Events</a>
+          <a href="#contact" style={{ color: '#94A3B8' }}>Contact</a>
+        </nav>
+
+        <div style={{ fontSize: '0.78rem', color: '#64748B', fontFamily: 'var(--font-mono)' }}>
+          &copy; {new Date().getFullYear()} UICSA InnoSphere
         </div>
       </div>
     </footer>

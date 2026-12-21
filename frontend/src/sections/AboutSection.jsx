@@ -1,79 +1,77 @@
-import { CheckCircle2, Eye, Layers, Target } from 'lucide-react';
-import { ABOUT_CONTENT } from '../data/siteData';
+import { Compass, Eye, GraduationCap, Lightbulb, Target, Users } from 'lucide-react';
 import { SectionHeader } from '../components/SectionHeader';
-import { Reveal } from '../components/Reveal';
 
-export function AboutSection({ aboutSettings }) {
-  const content = {
-    overview: aboutSettings?.description || ABOUT_CONTENT.overview,
-    interdisciplinary: aboutSettings?.interdisciplinary || ABOUT_CONTENT.interdisciplinary,
-    vision: aboutSettings?.vision || ABOUT_CONTENT.vision,
-    mission: aboutSettings?.mission || ABOUT_CONTENT.mission,
-    objectives:
-      Array.isArray(aboutSettings?.objectives) && aboutSettings.objectives.length > 0
-        ? aboutSettings.objectives
-        : ABOUT_CONTENT.objectives,
-  };
+const PILLARS = [
+  {
+    icon: Eye,
+    title: 'Our Vision',
+    key: 'vision',
+    fallback:
+      'To establish UICSA as a thriving hub of student-led inquiry, peer-reviewed scholarship, and applied technological innovation at Guru Nanak University.',
+  },
+  {
+    icon: Target,
+    title: 'Our Mission',
+    key: 'mission',
+    fallback:
+      'To mentor BCA, MCA, and BSc students through structured research methodologies, collaborative prototyping, and academic publishing.',
+  },
+  {
+    icon: Compass,
+    title: 'Research Culture',
+    key: 'researchCulture',
+    fallback:
+      'Rigorous problem formulation, literature synthesis, ethical experimentation, and open knowledge sharing across academic cohorts.',
+  },
+  {
+    icon: Lightbulb,
+    title: 'Student Innovation',
+    key: 'studentInnovation',
+    fallback:
+      'Transforming classroom concepts into working software systems, security tools, and interdisciplinary prototypes.',
+  },
+  {
+    icon: GraduationCap,
+    title: 'Faculty Mentorship',
+    key: 'facultyMentorship',
+    fallback:
+      'Direct guidance from UICSA faculty coordinators and subject experts to elevate student papers to publication quality.',
+  },
+  {
+    icon: Users,
+    title: 'Collaborative Learning',
+    key: 'collaborativeLearning',
+    fallback:
+      'Peer paper reviews, technical workshops, and cross-program teams uniting undergraduate and postgraduate scholars.',
+  },
+];
 
+export function AboutSection({ aboutSettings = {} }) {
   return (
     <section id="about" className="section section-alt">
       <div className="container">
         <SectionHeader
-          eyebrow="About Us"
-          title="An Interdisciplinary Hub for Curious Builders"
-          subtitle="Permanent campus ecosystem uniting students across departments to research, design, engineer, and launch impactful ideas."
+          eyebrow="UICSA • Guru Nanak University"
+          title="About InnoSphere"
+          subtitle="The Research &amp; Development Club of the University Institute of Computer Science and Applications (UICSA), Guru Nanak University."
         />
 
-        <Reveal>
-          <div className="about-grid">
-            <div className="about-story">
-              <div className="card">
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', marginBottom: '0.8rem' }}>
-                  <Layers size={20} color="#38bdf8" />
-                  <h3 style={{ fontSize: '1.18rem' }}>Our Interdisciplinary Identity</h3>
+        <div className="grid-3">
+          {PILLARS.map((item) => {
+            const Icon = item.icon;
+            return (
+              <article key={item.key} className="card">
+                <div className="icon-box" style={{ marginBottom: '0.85rem' }}>
+                  <Icon size={20} color="#67E8F9" />
                 </div>
-                <p style={{ marginBottom: '0.9rem' }}>{content.overview}</p>
-                <p>{content.interdisciplinary}</p>
-              </div>
-            </div>
-
-            <div className="about-cards">
-              <div className="card">
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', marginBottom: '0.65rem' }}>
-                  <Eye size={20} color="#38bdf8" />
-                  <h3 style={{ fontSize: '1.15rem' }}>Our Vision</h3>
-                </div>
-                <p style={{ color: 'var(--text-secondary)', fontSize: '0.96rem' }}>
-                  {content.vision}
+                <h3 style={{ fontSize: '1.1rem', marginBottom: '0.45rem' }}>{item.title}</h3>
+                <p style={{ color: 'var(--text-muted)', fontSize: '0.92rem', lineHeight: 1.65 }}>
+                  {aboutSettings?.[item.key] || item.fallback}
                 </p>
-              </div>
-
-              <div className="card">
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', marginBottom: '0.65rem' }}>
-                  <Target size={20} color="#38bdf8" />
-                  <h3 style={{ fontSize: '1.15rem' }}>Our Mission</h3>
-                </div>
-                <p style={{ color: 'var(--text-secondary)', fontSize: '0.96rem' }}>
-                  {content.mission}
-                </p>
-              </div>
-            </div>
-          </div>
-        </Reveal>
-
-        <Reveal delayMs={100}>
-          <div style={{ marginTop: '2.5rem' }}>
-            <h3 style={{ fontSize: '1.3rem', marginBottom: '1rem' }}>Core Objectives</h3>
-            <div className="objectives-grid">
-              {content.objectives.map((objective) => (
-                <div key={objective} className="card objective-item">
-                  <CheckCircle2 size={20} className="objective-item__icon" />
-                  <p style={{ color: 'var(--text-secondary)', fontSize: '0.94rem' }}>{objective}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-        </Reveal>
+              </article>
+            );
+          })}
+        </div>
       </div>
     </section>
   );

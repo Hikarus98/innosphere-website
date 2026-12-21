@@ -1,157 +1,203 @@
 import { useState } from 'react';
-import { Bell, Check, ChevronDown, Clock, Copy, Globe, Mail, MapPin } from 'lucide-react';
-import { FAQS } from '../data/siteData';
+import { Building2, CheckCircle2, Mail, Send, ShieldCheck } from 'lucide-react';
 import { SectionHeader } from '../components/SectionHeader';
-import { Reveal } from '../components/Reveal';
+import { submitContactInquiry } from '../services/researchService';
+import { CONTACT_CATEGORIES } from '../utils/validation';
 
-export function ContactSection({ contactSettings, announcements = [] }) {
-  const [openFaqIndex, setOpenFaqIndex] = useState(0);
-  const [copiedEmail, setCopiedEmail] = useState(false);
+export function ContactSection({ contactSettings = {} }) {
+  const [form, setForm] = useState({
+    fullName: '',
+    email: '',
+    subject: '',
+    category: 'Membership',
+    message: '',
+    _hp: '',
+  });
+  const [submitting, setSubmitting] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [error, setError] = useState('');
 
-  const email = contactSettings?.email?.trim() || '';
-  const location = contactSettings?.location?.trim() || '';
-  const hours = contactSettings?.hours?.trim() || '';
-  const socials = [
-    contactSettings?.linkedin ? { label: 'LinkedIn', href: contactSettings.linkedin } : null,
-    contactSettings?.github ? { label: 'GitHub', href: contactSettings.github } : null,
-    contactSettings?.instagram ? { label: 'Instagram', href: contactSettings.instagram } : null,
-  ].filter(Boolean);
+  const officialEmail = contactSettings?.email?.trim() || '';
+  const facultyContact = contactSettings?.facultyContact?.trim() || '';
+  const researchSupport = contactSettings?.researchSupport?.trim() || '';
+  const membershipSupport = contactSettings?.membershipSupport?.trim() || '';
 
-  const hasContactDetails = Boolean(email || location || hours || socials.length > 0);
-
-  const handleCopyEmail = async () => {
-    if (!email) return;
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+    if (!form.fullName.trim() || !form.email.trim() || !form.subject.trim() || form.message.trim().length < 10) {
+      setError('Please complete all required fields (message at least 10 characters).');
+      return;
+    }
+    setSubmitting(true);
     try {
-      await navigator.clipboard.writeText(email);
-      setCopiedEmail(true);
-      setTimeout(() => setCopiedEmail(false), 1800);
-    } catch {
-      setCopiedEmail(false);
+      await submitContactInquiry({
+        fullName: form.fullName.trim(),
+        email: form.email.trim(),
+        subject: form.subject.trim(),
+        category: form.category,
+        message: form.message.trim(),
+        _hp: form._hp,
+      });
+      setSent(true);
+      setForm({ fullName: '', email: '', subject: '', category: 'Membership', message: '', _hp: '' });
+    } catch (err) {
+      setError(err.message || 'Unable to send message right now.');
+    } finally {
+      setSubmitting(false);
     }
   };
 
   return (
-    <section id="contact" className="section section-alt">
+    <section id="contact" className="section">
       <div className="container">
         <SectionHeader
-          eyebrow="Contact &amp; Updates"
-          title="Connect, Stay Updated &amp; Explore FAQs"
-          subtitle="Official club contact channels, active announcements, and answers to common questions."
+          eyebrow="Support &amp; Inquiries"
+          title="Contact Us &amp; Support"
+          subtitle="Reach out to the InnoSphere Research &amp; Development Club at UICSA, Guru Nanak University."
         />
 
-        <Reveal>
-          <div className="contact-grid">
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-              {hasContactDetails && (
-                <div className="card">
-                  <h3 style={{ fontSize: '1.2rem', marginBottom: '1rem' }}>Contact &amp; Social Channels</h3>
-
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem', marginBottom: socials.length > 0 ? '1.25rem' : 0 }}>
-                    {email && (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.7rem', color: 'var(--text-secondary)' }}>
-                        <Mail size={18} color="#38bdf8" aria-hidden="true" />
-                        <span>{email}</span>
-                        <button type="button" className="copy-btn" onClick={handleCopyEmail}>
-                          {copiedEmail ? <Check size={13} /> : <Copy size={13} />}
-                          <span>{copiedEmail ? 'Copied' : 'Copy'}</span>
-                        </button>
-                      </div>
-                    )}
-                    {location && (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.7rem', color: 'var(--text-secondary)' }}>
-                        <MapPin size={18} color="#38bdf8" aria-hidden="true" />
-                        <span>{location}</span>
-                      </div>
-                    )}
-                    {hours && (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.7rem', color: 'var(--text-secondary)' }}>
-                        <Clock size={18} color="#38bdf8" aria-hidden="true" />
-                        <span>{hours}</span>
-                      </div>
-                    )}
-                  </div>
-
-                  {socials.length > 0 && (
-                    <div className="tag-list">
-                      {socials.map((social) => (
-                        <a
-                          key={social.label}
-                          href={social.href}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="tag"
-                          style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}
-                        >
-                          <Globe size={13} aria-hidden="true" />
-                          <span>{social.label}</span>
-                        </a>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {announcements.length > 0 && (
-                <div className="card">
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', marginBottom: '1rem' }}>
-                    <Bell size={19} color="#38bdf8" aria-hidden="true" />
-                    <h3 style={{ fontSize: '1.2rem' }}>Announcements</h3>
-                  </div>
-
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
-                    {announcements.map((item) => (
-                      <div
-                        key={item.id}
-                        style={{
-                          padding: '0.95rem',
-                          borderRadius: 'var(--radius-sm)',
-                          background: 'rgba(5, 11, 24, 0.55)',
-                          border: '1px solid var(--border-subtle)',
-                        }}
-                      >
-                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem', marginBottom: '0.4rem' }}>
-                          <span className="badge">{item.tag}</span>
-                        </div>
-                        <h4 style={{ fontSize: '0.98rem', marginBottom: '0.3rem' }}>{item.title}</h4>
-                        <p style={{ color: 'var(--text-secondary)', fontSize: '0.88rem' }}>{item.body}</p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
+        <div className="contact-grid">
+          <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+              <Building2 size={20} color="#67E8F9" />
+              <div>
+                <h3 style={{ fontSize: '1.12rem' }}>Guru Nanak University</h3>
+                <p style={{ color: 'var(--text-muted)', fontSize: '0.88rem' }}>
+                  University Institute of Computer Science and Applications (UICSA) &bull; Research
+                  &amp; Development Club
+                </p>
+              </div>
             </div>
 
-            <div className="card">
-              <h3 style={{ fontSize: '1.2rem', marginBottom: '1rem' }}>Frequently Asked Questions</h3>
-              <div className="faq-list">
-                {FAQS.map((faq, index) => {
-                  const isOpen = openFaqIndex === index;
-                  return (
-                    <div key={faq.q} className="faq-item">
-                      <button
-                        type="button"
-                        className="faq-trigger"
-                        aria-expanded={isOpen}
-                        onClick={() => setOpenFaqIndex(isOpen ? -1 : index)}
-                      >
-                        <span>{faq.q}</span>
-                        <ChevronDown
-                          size={18}
-                          style={{
-                            transform: isOpen ? 'rotate(180deg)' : 'rotate(0deg)',
-                            transition: 'transform 180ms ease',
-                            flexShrink: 0,
-                          }}
-                        />
-                      </button>
-                      {isOpen && <div className="faq-answer">{faq.a}</div>}
-                    </div>
-                  );
-                })}
+            {officialEmail && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', color: 'var(--text-secondary)', fontSize: '0.92rem' }}>
+                <Mail size={16} color="#67E8F9" />
+                <span>Official Email: <strong>{officialEmail}</strong></span>
+              </div>
+            )}
+
+            {facultyContact && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', color: 'var(--text-secondary)', fontSize: '0.92rem' }}>
+                <ShieldCheck size={16} color="#A78BFA" />
+                <span>Faculty Coordinator: <strong>{facultyContact}</strong></span>
+              </div>
+            )}
+
+            <div style={{ padding: '0.9rem', borderRadius: 'var(--radius-sm)', background: 'rgba(255,255,255,0.03)', border: '1px solid var(--border-subtle)', fontSize: '0.88rem', color: 'var(--text-muted)', display: 'grid', gap: '0.45rem' }}>
+              <div>
+                <strong style={{ color: 'var(--text-primary)' }}>Research Submission Support:</strong>{' '}
+                {researchSupport || 'Use the Research Paper category in the support form for submission or review queries.'}
+              </div>
+              <div>
+                <strong style={{ color: 'var(--text-primary)' }}>Membership Support:</strong>{' '}
+                {membershipSupport || 'Use the Membership category for @gnuindia.org onboarding or application status queries.'}
               </div>
             </div>
           </div>
-        </Reveal>
+
+          <div className="card">
+            <h3 style={{ fontSize: '1.15rem', marginBottom: '1rem' }}>Send a Support Inquiry</h3>
+
+            {sent ? (
+              <div className="form-success" role="status">
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', marginBottom: '0.5rem' }}>
+                  <CheckCircle2 size={20} color="#22C55E" />
+                  <strong>Inquiry Received</strong>
+                </div>
+                <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginBottom: '0.9rem' }}>
+                  Your message has been logged securely for review by UICSA InnoSphere administrators.
+                </p>
+                <button type="button" className="btn btn--secondary btn--sm" onClick={() => setSent(false)}>
+                  Send Another Inquiry
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleSubmit} noValidate style={{ display: 'grid', gap: '0.85rem' }}>
+                <input
+                  type="text"
+                  name="_hp"
+                  value={form._hp}
+                  onChange={(e) => setForm((p) => ({ ...p, _hp: e.target.value }))}
+                  tabIndex={-1}
+                  autoComplete="off"
+                  style={{ display: 'none' }}
+                  aria-hidden="true"
+                />
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+                  <div className="form-field">
+                    <label htmlFor="contact-name" className="form-label">Full Name *</label>
+                    <input
+                      id="contact-name"
+                      type="text"
+                      className="form-input"
+                      value={form.fullName}
+                      onChange={(e) => setForm((p) => ({ ...p, fullName: e.target.value }))}
+                      required
+                    />
+                  </div>
+                  <div className="form-field">
+                    <label htmlFor="contact-email" className="form-label">Email *</label>
+                    <input
+                      id="contact-email"
+                      type="email"
+                      className="form-input"
+                      value={form.email}
+                      onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))}
+                      required
+                    />
+                  </div>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+                  <div className="form-field">
+                    <label htmlFor="contact-subject" className="form-label">Subject *</label>
+                    <input
+                      id="contact-subject"
+                      type="text"
+                      className="form-input"
+                      value={form.subject}
+                      onChange={(e) => setForm((p) => ({ ...p, subject: e.target.value }))}
+                      required
+                    />
+                  </div>
+                  <div className="form-field">
+                    <label htmlFor="contact-category" className="form-label">Category *</label>
+                    <select
+                      id="contact-category"
+                      className="form-select"
+                      value={form.category}
+                      onChange={(e) => setForm((p) => ({ ...p, category: e.target.value }))}
+                    >
+                      {CONTACT_CATEGORIES.map((cat) => (
+                        <option key={cat} value={cat}>{cat}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="form-field">
+                  <label htmlFor="contact-message" className="form-label">Message *</label>
+                  <textarea
+                    id="contact-message"
+                    rows={3}
+                    className="form-textarea"
+                    value={form.message}
+                    onChange={(e) => setForm((p) => ({ ...p, message: e.target.value }))}
+                    required
+                  />
+                </div>
+
+                {error && <p role="alert" className="form-error">{error}</p>}
+
+                <button type="submit" className="btn btn--primary" disabled={submitting}>
+                  <Send size={15} /> {submitting ? 'Sending...' : 'Submit Inquiry'}
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
       </div>
     </section>
   );

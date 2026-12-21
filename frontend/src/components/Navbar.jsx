@@ -1,16 +1,14 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight, ArrowUp, Compass, LayoutDashboard, LogIn, LogOut, Menu, UserCheck, X } from 'lucide-react';
-import { CLUB_INFO } from '../data/siteData';
+import { ArrowRight, ArrowUp, BookOpen, Compass, LayoutDashboard, LogIn, Menu, User, X } from 'lucide-react';
 import innoLogo from '../assets/innosphere-logo.jpg';
-import gnuEmblem from '../assets/gnu-emblem.png';
 
 export function Navbar({
   viewMode,
   onChangeViewMode,
   onNavigateSection,
-  studentSession,
-  onOpenStudentAuth,
-  onSignOutStudent,
+  authSession,
+  onOpenAuthModal,
+  onOpenProfile,
 }) {
   const [scrolled, setScrolled] = useState(false);
   const [scrollProgress, setScrollProgress] = useState(0);
@@ -41,46 +39,44 @@ export function Navbar({
     return () => window.removeEventListener('scroll', onScroll);
   }, [viewMode]);
 
-  const handleLinkClick = (e, sectionId) => {
-    e.preventDefault();
+  const handleNav = (e, sectionId) => {
+    e?.preventDefault?.();
     setMobileOpen(false);
     onNavigateSection?.(sectionId);
   };
 
   return (
     <>
-      <div
-        className="scroll-progress"
-        style={{ width: `${scrollProgress}%` }}
-        aria-hidden="true"
-      />
+      <div className="scroll-progress" style={{ width: `${scrollProgress}%` }} aria-hidden="true" />
 
       <header className={`navbar ${scrolled ? 'navbar--scrolled' : ''}`}>
         <div className="container navbar__inner">
           <a
             href="#home"
             className="navbar__brand"
-            aria-label="ResearchVerse Home"
-            onClick={(e) => handleLinkClick(e, 'home')}
+            aria-label="InnoSphere Home"
+            onClick={(e) => handleNav(e, 'home')}
           >
-            <img src={innoLogo} alt="UICSA InnoSphere Logo" className="brand-logo-img" />
-            <span>RESEARCHVERSE</span>
-            <img
-              src={gnuEmblem}
-              alt="Guru Nanak University Emblem"
-              className="university-emblem"
-              style={{ width: '30px', height: '30px' }}
-            />
+            <img src={innoLogo} alt="InnoSphere Logo" className="brand-logo-img" />
+            <span style={{ fontFamily: 'var(--font-display)', letterSpacing: '0.04em' }}>InnoSphere</span>
           </a>
 
           <nav className="navbar__links" aria-label="Primary Navigation">
             <a
               href="#home"
-              onClick={(e) => handleLinkClick(e, 'home')}
+              onClick={(e) => handleNav(e, 'home')}
               className={`navbar__link ${viewMode === 'universe' && activeNav === 'universe' ? 'navbar__link--active' : ''}`}
             >
               <Compass size={14} style={{ marginRight: '0.35rem', verticalAlign: '-2px' }} />
               Universe
+            </a>
+            <a
+              href="#research-papers"
+              onClick={(e) => handleNav(e, 'research-papers')}
+              className={`navbar__link ${viewMode === 'universe' && activeNav === 'papers' ? 'navbar__link--active' : ''}`}
+            >
+              <BookOpen size={14} style={{ marginRight: '0.35rem', verticalAlign: '-2px' }} />
+              Research Papers
             </a>
             <button
               type="button"
@@ -94,52 +90,40 @@ export function Navbar({
               <LayoutDashboard size={14} style={{ marginRight: '0.35rem', verticalAlign: '-2px' }} />
               Dashboard
             </button>
-            <a
-              href="#research-papers"
-              onClick={(e) => handleLinkClick(e, 'research-papers')}
-              className={`navbar__link ${viewMode === 'universe' && activeNav === 'papers' ? 'navbar__link--active' : ''}`}
-            >
-              Research Papers
-            </a>
           </nav>
 
           <div className="navbar__actions">
-            {studentSession ? (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                <span
-                  className="badge"
-                  title={studentSession.user.email}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
-                >
-                  <UserCheck size={13} />
-                  {studentSession.user.email.split('@')[0]}
-                </span>
-                <button
-                  type="button"
-                  className="btn btn--secondary btn--sm"
-                  onClick={onSignOutStudent}
-                  aria-label="Sign out student account"
-                >
-                  <LogOut size={14} />
-                </button>
-              </div>
+            <a
+              href="#join"
+              className="btn btn--primary btn--sm"
+              onClick={(e) => handleNav(e, 'join')}
+            >
+              Join InnoSphere <ArrowRight size={14} />
+            </a>
+
+            {authSession ? (
+              <button
+                type="button"
+                className="btn btn--secondary btn--sm"
+                onClick={() => {
+                  setMobileOpen(false);
+                  onOpenProfile?.();
+                }}
+              >
+                <User size={14} /> {authSession.label || 'Profile'}
+              </button>
             ) : (
               <button
                 type="button"
                 className="btn btn--secondary btn--sm"
-                onClick={onOpenStudentAuth}
+                onClick={() => {
+                  setMobileOpen(false);
+                  onOpenAuthModal?.();
+                }}
               >
-                <LogIn size={14} /> Student Sign-In
+                <LogIn size={14} /> Login
               </button>
             )}
-
-            <a
-              href="#join"
-              className="btn btn--primary btn--sm"
-              onClick={(e) => handleLinkClick(e, 'join')}
-            >
-              Join {CLUB_INFO.name} <ArrowRight size={15} />
-            </a>
           </div>
 
           <button
@@ -155,8 +139,15 @@ export function Navbar({
 
         {mobileOpen && (
           <nav className="mobile-menu" aria-label="Mobile Navigation">
-            <a href="#home" className="mobile-menu__link" onClick={(e) => handleLinkClick(e, 'home')}>
+            <a href="#home" className="mobile-menu__link" onClick={(e) => handleNav(e, 'home')}>
               Universe
+            </a>
+            <a
+              href="#research-papers"
+              className="mobile-menu__link"
+              onClick={(e) => handleNav(e, 'research-papers')}
+            >
+              Research Papers
             </a>
             <button
               type="button"
@@ -169,26 +160,19 @@ export function Navbar({
             >
               Dashboard
             </button>
-            <a
-              href="#research-papers"
-              className="mobile-menu__link"
-              onClick={(e) => handleLinkClick(e, 'research-papers')}
-            >
-              Research Papers
+            <a href="#join" className="mobile-menu__link" onClick={(e) => handleNav(e, 'join')}>
+              Join InnoSphere
             </a>
-            <a href="#join" className="mobile-menu__link" onClick={(e) => handleLinkClick(e, 'join')}>
-              Join {CLUB_INFO.name}
-            </a>
-            {studentSession ? (
+            {authSession ? (
               <button
                 type="button"
                 className="btn btn--secondary btn--sm"
                 onClick={() => {
                   setMobileOpen(false);
-                  onSignOutStudent?.();
+                  onOpenProfile?.();
                 }}
               >
-                Sign Out ({studentSession.user.email})
+                <User size={14} /> {authSession.label || 'Profile'}
               </button>
             ) : (
               <button
@@ -196,10 +180,10 @@ export function Navbar({
                 className="btn btn--primary btn--sm"
                 onClick={() => {
                   setMobileOpen(false);
-                  onOpenStudentAuth?.();
+                  onOpenAuthModal?.();
                 }}
               >
-                <LogIn size={14} /> Student Sign-In (@gnuindia.org)
+                <LogIn size={14} /> Login / Verify
               </button>
             )}
           </nav>

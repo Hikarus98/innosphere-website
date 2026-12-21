@@ -103,3 +103,13 @@ img, svg {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Prevent floating navbar from covering section headings & prevent horizontal overflow */
+html,
+body {
+  overflow-x: hidden;
+}
+
+section[id] {
+  scroll-margin-top: 84px;
+}
