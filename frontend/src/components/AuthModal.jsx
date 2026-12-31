@@ -1,41 +1,169 @@
-import { useEffect, useState } from 'react';
-import { CheckCircle2, KeyRound, Mail, ShieldCheck, X } from 'lucide-react';
-import { sendStudentOtp, syncStudentProfile, verifyStudentOtp } from '../services/studentAuthService';
+import { useState } from 'react';
+import { CheckCircle2, Eye, EyeOff, KeyRound, LogIn, Mail, ShieldCheck, UserPlus, X } from 'lucide-react';
+import {
+  loginStudentWithPassword,
+  registerStudentAccount,
+  requestStudentPasswordRecovery,
+  syncStudentProfile,
+  updateStudentPassword,
+} from '../services/studentAuthService';
 import { getAdminSession, loginAdmin } from '../services/researchService';
-import { ALLOWED_EMAIL_DOMAIN, validateUniversityEmail } from '../utils/validation';
+import {
+  ALLOWED_EMAIL_DOMAIN,
+  validateStudentPassword,
+  validateUniversityEmail,
+} from '../utils/validation';
 
-export function AuthModal({ open, initialMode = 'student', onClose, onStudentAuthenticated, onAdminAuthenticated }) {
+function PasswordInput({ id, label, value, onChange, autoComplete, placeholder, show, onToggleShow, required = true }) {
+  return (
+    <div className="form-field">
+      <label htmlFor={id} className="form-label">{label}</label>
+      <div style={{ position: 'relative' }}>
+        <input
+          id={id}
+          type={show ? 'text' : 'password'}
+          className="form-input"
+          style={{ paddingRight: '2.65rem' }}
+          autoComplete={autoComplete}
+          placeholder={placeholder}
+          value={value}
+          onChange={onChange}
+          required={required}
+        />
+        <button
+          type="button"
+          onClick={onToggleShow}
+          aria-label={show ? `Hide ${label}` : `Show ${label}`}
+          style={{
+            position: 'absolute',
+            right: '0.65rem',
+            top: '50%',
+            transform: 'translateY(-50%)',
+            background: 'none',
+            border: 'none',
+            color: 'var(--text-muted)',
+            cursor: 'pointer',
+            padding: '0.2rem',
+            display: 'inline-flex',
+            alignItems: 'center',
+          }}
+        >
+          {show ? <EyeOff size={16} /> : <Eye size={16} />}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function AuthModal({
+  open,
+  initialMode = 'student',
+  initialView = 'login',
+  onClose,
+  onStudentAuthenticated,
+  onAdminAuthenticated,
+}) {
   const [mode, setMode] = useState(initialMode); // 'student' | 'faculty' | 'admin'
+  const [studentView, setStudentView] = useState(initialView); // 'login' | 'register' | 'forgot' | 'recovery'
+  const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
-  const [otp, setOtp] = useState('');
   const [password, setPassword] = useState('');
-  const [step, setStep] = useState('email'); // 'email' | 'otp'
-  const [cooldown, setCooldown] = useState(0);
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
 
-  useEffect(() => {
-    if (open) {
-      setMode(initialMode);
-      setError('');
-      setInfo('');
-    }
-  }, [open, initialMode]);
-
-  useEffect(() => {
-    if (cooldown <= 0) return undefined;
-    const timer = window.setTimeout(() => setCooldown((c) => Math.max(0, c - 1)), 1000);
-    return () => window.clearTimeout(timer);
-  }, [cooldown]);
-
   if (!open) return null;
 
-  const handleSendOtp = async (e) => {
-    e?.preventDefault?.();
-    if (cooldown > 0) return;
+  const resetFeedback = () => {
     setError('');
     setInfo('');
+  };
+
+  const switchMode = (nextMode) => {
+    setMode(nextMode);
+    if (nextMode !== 'admin' && studentView === 'recovery') {
+      setStudentView('login');
+    }
+    setPassword('');
+    setConfirmPassword('');
+    setShowPassword(false);
+    setShowConfirmPassword(false);
+    resetFeedback();
+  };
+
+  const switchStudentView = (nextView) => {
+    setStudentView(nextView);
+    setPassword('');
+    setConfirmPassword('');
+    setShowPassword(false);
+    setShowConfirmPassword(false);
+    resetFeedback();
+  };
+
+  const handleUniversityLogin = async (e) => {
+    e.preventDefault();
+    resetFeedback();
+    const check = validateUniversityEmail(email);
+    if (!check.valid) {
+      setError(check.error);
+      return;
+    }
+    if (!password) {
+      setError('Enter your InnoSphere password.');
+      return;
+    }
+    setLoading(true);
+    try {
+      const session = await loginStudentWithPassword(check.email, password);
+      await syncStudentProfile(session.accessToken, {}).catch(() => {});
+      setPassword('');
+      onStudentAuthenticated?.(session);
+      onClose?.();
+    } catch (err) {
+      setError(err.message || 'Unable to sign in.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleStudentRegister = async (e) => {
+    e.preventDefault();
+    resetFeedback();
+    const check = validateUniversityEmail(email);
+    if (!check.valid) {
+      setError(check.error);
+      return;
+    }
+    const pwCheck = validateStudentPassword(password, confirmPassword);
+    if (!pwCheck.valid) {
+      setError(pwCheck.error);
+      return;
+    }
+    setLoading(true);
+    try {
+      const session = await registerStudentAccount({
+        email: check.email,
+        password,
+        confirmPassword,
+        fullName,
+      });
+      setPassword('');
+      setConfirmPassword('');
+      onStudentAuthenticated?.(session);
+      onClose?.();
+    } catch (err) {
+      setError(err.message || 'Unable to create student account.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handlePasswordRecoveryRequest = async (e) => {
+    e.preventDefault();
+    resetFeedback();
     const check = validateUniversityEmail(email);
     if (!check.valid) {
       setError(check.error);
@@ -43,33 +171,38 @@ export function AuthModal({ open, initialMode = 'student', onClose, onStudentAut
     }
     setLoading(true);
     try {
-      const res = await sendStudentOtp(check.email);
-      setEmail(res.email);
-      setStep('otp');
-      setCooldown(60);
-      setInfo(`Verification code & sign-in link sent to ${res.email}.`);
+      const res = await requestStudentPasswordRecovery(check.email);
+      setInfo(
+        `If an account exists for ${res.email}, a password recovery link has been sent to that inbox. Click the link in the email to set a new InnoSphere password.`
+      );
     } catch (err) {
-      setError(err.message || 'Unable to send OTP.');
+      setError(
+        err.message ||
+          'Unable to send recovery email. If university email delivery is unavailable, contact a UICSA InnoSphere administrator.'
+      );
     } finally {
       setLoading(false);
     }
   };
 
-  const handleVerifyOtp = async (e) => {
+  const handleRecoveryUpdate = async (e) => {
     e.preventDefault();
-    setError('');
-    if (!otp.trim()) {
-      setError('Enter the verification code from your email.');
+    resetFeedback();
+    const pwCheck = validateStudentPassword(password, confirmPassword);
+    if (!pwCheck.valid) {
+      setError(pwCheck.error);
       return;
     }
     setLoading(true);
     try {
-      const session = await verifyStudentOtp(email, otp);
-      await syncStudentProfile(session.accessToken, {}).catch(() => {});
-      onStudentAuthenticated?.(session);
-      onClose?.();
+      await updateStudentPassword(password, confirmPassword);
+      setPassword('');
+      setConfirmPassword('');
+      setStudentView('login');
+      setInfo('Your InnoSphere password has been updated. You are signed in.');
+      window.setTimeout(() => onClose?.(), 900);
     } catch (err) {
-      setError(err.message || 'Invalid or expired verification code.');
+      setError(err.message || 'Unable to update password.');
     } finally {
       setLoading(false);
     }
@@ -77,7 +210,7 @@ export function AuthModal({ open, initialMode = 'student', onClose, onStudentAut
 
   const handleAdminSubmit = async (e) => {
     e.preventDefault();
-    setError('');
+    resetFeedback();
     setLoading(true);
     try {
       await loginAdmin(email.trim(), password);
@@ -114,9 +247,9 @@ export function AuthModal({ open, initialMode = 'student', onClose, onStudentAut
 
         <div className="filter-tabs" role="tablist" aria-label="Login type" style={{ marginBottom: '1rem' }}>
           {[
-            { id: 'student', label: 'Student Login' },
-            { id: 'faculty', label: 'Faculty Login' },
-            { id: 'admin', label: 'Admin Login' },
+            { id: 'student', label: 'Student' },
+            { id: 'faculty', label: 'Faculty' },
+            { id: 'admin', label: 'Admin' },
           ].map((t) => (
             <button
               key={t.id}
@@ -124,12 +257,7 @@ export function AuthModal({ open, initialMode = 'student', onClose, onStudentAut
               role="tab"
               aria-selected={mode === t.id}
               className={`filter-tab ${mode === t.id ? 'filter-tab--active' : ''}`}
-              onClick={() => {
-                setMode(t.id);
-                setStep('email');
-                setError('');
-                setInfo('');
-              }}
+              onClick={() => switchMode(t.id)}
             >
               {t.label}
             </button>
@@ -179,92 +307,221 @@ export function AuthModal({ open, initialMode = 'student', onClose, onStudentAut
                 required
               />
             </div>
-            <div className="form-field">
-              <label htmlFor="admin-login-password" className="form-label">Password *</label>
-              <input
-                id="admin-login-password"
-                type="password"
-                className="form-input"
-                autoComplete="current-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-              />
-            </div>
+            <PasswordInput
+              id="admin-login-password"
+              label="Password *"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete="current-password"
+              show={showPassword}
+              onToggleShow={() => setShowPassword((s) => !s)}
+            />
             <button type="submit" className="btn btn--primary" disabled={loading}>
               <ShieldCheck size={16} /> {loading ? 'Signing in...' : 'Sign In as Administrator'}
             </button>
           </form>
-        ) : step === 'email' ? (
-          <form onSubmit={handleSendOtp} noValidate style={{ display: 'grid', gap: '0.85rem' }}>
+        ) : studentView === 'recovery' ? (
+          <form onSubmit={handleRecoveryUpdate} noValidate style={{ display: 'grid', gap: '0.85rem' }}>
             <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>
-              {mode === 'faculty'
-                ? `Faculty access is verified server-side. Sign in with your official @${ALLOWED_EMAIL_DOMAIN} email.`
-                : `Sign in with your official @${ALLOWED_EMAIL_DOMAIN} university email.`}
+              Set a new InnoSphere password for your university account.
             </p>
-            <div className="form-field">
-              <label htmlFor="uni-email" className="form-label">
-                University Email (@{ALLOWED_EMAIL_DOMAIN}) *
-              </label>
-              <input
-                id="uni-email"
-                type="email"
-                className="form-input"
-                placeholder={`name@${ALLOWED_EMAIL_DOMAIN}`}
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-              />
-            </div>
-            <button type="submit" className="btn btn--primary" disabled={loading || cooldown > 0}>
-              <Mail size={16} />
-              {loading
-                ? 'Sending OTP...'
-                : cooldown > 0
-                  ? `Resend available in ${cooldown}s`
-                  : 'Send Verification OTP'}
+            <PasswordInput
+              id="recovery-new-password"
+              label="New InnoSphere Password *"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete="new-password"
+              placeholder="At least 8 characters with letters & numbers"
+              show={showPassword}
+              onToggleShow={() => setShowPassword((s) => !s)}
+            />
+            <PasswordInput
+              id="recovery-confirm-password"
+              label="Confirm New Password *"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              autoComplete="new-password"
+              placeholder="Re-enter your new InnoSphere password"
+              show={showConfirmPassword}
+              onToggleShow={() => setShowConfirmPassword((s) => !s)}
+            />
+            <button type="submit" className="btn btn--primary" disabled={loading}>
+              <KeyRound size={16} /> {loading ? 'Updating Password...' : 'Update Password'}
             </button>
           </form>
         ) : (
-          <form onSubmit={handleVerifyOtp} noValidate style={{ display: 'grid', gap: '0.85rem' }}>
-            <div className="form-field">
-              <label htmlFor="uni-otp" className="form-label">6-Digit OTP Code *</label>
-              <input
-                id="uni-otp"
-                type="text"
-                inputMode="numeric"
-                className="form-input"
-                placeholder="Enter OTP from your email"
-                value={otp}
-                onChange={(e) => setOtp(e.target.value)}
-                required
-              />
-            </div>
-            <button type="submit" className="btn btn--primary" disabled={loading}>
-              <KeyRound size={16} /> {loading ? 'Verifying...' : 'Verify & Sign In'}
-            </button>
-            <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                className="btn btn--secondary btn--sm"
-                disabled={cooldown > 0 || loading}
-                onClick={handleSendOtp}
-              >
-                {cooldown > 0 ? `Resend OTP (${cooldown}s)` : 'Resend OTP'}
-              </button>
-              <button
-                type="button"
-                className="btn btn--ghost btn--sm"
-                onClick={() => {
-                  setStep('email');
-                  setOtp('');
-                  setError('');
+          <>
+            {mode === 'student' && (
+              <div
+                style={{
+                  display: 'flex',
+                  gap: '0.5rem',
+                  marginBottom: '0.9rem',
+                  borderBottom: '1px solid var(--border-subtle)',
+                  paddingBottom: '0.65rem',
                 }}
               >
-                Change Email
-              </button>
-            </div>
-          </form>
+                <button
+                  type="button"
+                  className={`btn btn--sm ${studentView === 'login' ? 'btn--primary' : 'btn--ghost'}`}
+                  onClick={() => switchStudentView('login')}
+                >
+                  <LogIn size={14} /> Sign In
+                </button>
+                <button
+                  type="button"
+                  className={`btn btn--sm ${studentView === 'register' ? 'btn--primary' : 'btn--ghost'}`}
+                  onClick={() => switchStudentView('register')}
+                >
+                  <UserPlus size={14} /> Register
+                </button>
+              </div>
+            )}
+
+            {studentView === 'register' && mode === 'student' ? (
+              <form onSubmit={handleStudentRegister} noValidate style={{ display: 'grid', gap: '0.85rem' }}>
+                <p style={{ color: 'var(--text-muted)', fontSize: '0.84rem' }}>
+                  Create your InnoSphere account using your official <code>@{ALLOWED_EMAIL_DOMAIN}</code> email.
+                  Choose a new InnoSphere password — <strong>do not enter your college email password</strong>.
+                </p>
+                <div className="form-field">
+                  <label htmlFor="student-reg-name" className="form-label">Full Name (Optional)</label>
+                  <input
+                    id="student-reg-name"
+                    type="text"
+                    className="form-input"
+                    autoComplete="name"
+                    placeholder="Your full name"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                  />
+                </div>
+                <div className="form-field">
+                  <label htmlFor="student-reg-email" className="form-label">
+                    University Email (@{ALLOWED_EMAIL_DOMAIN}) *
+                  </label>
+                  <input
+                    id="student-reg-email"
+                    type="email"
+                    className="form-input"
+                    autoComplete="email"
+                    placeholder={`name@${ALLOWED_EMAIL_DOMAIN}`}
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    required
+                  />
+                </div>
+                <PasswordInput
+                  id="student-reg-password"
+                  label="New InnoSphere Password *"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  autoComplete="new-password"
+                  placeholder="8+ chars with letters and numbers"
+                  show={showPassword}
+                  onToggleShow={() => setShowPassword((s) => !s)}
+                />
+                <PasswordInput
+                  id="student-reg-confirm-password"
+                  label="Confirm InnoSphere Password *"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  autoComplete="new-password"
+                  placeholder="Re-enter your InnoSphere password"
+                  show={showConfirmPassword}
+                  onToggleShow={() => setShowConfirmPassword((s) => !s)}
+                />
+                <button type="submit" className="btn btn--primary" disabled={loading}>
+                  <UserPlus size={16} /> {loading ? 'Creating Account...' : 'Create Student Account'}
+                </button>
+              </form>
+            ) : studentView === 'forgot' ? (
+              <form onSubmit={handlePasswordRecoveryRequest} noValidate style={{ display: 'grid', gap: '0.85rem' }}>
+                <p style={{ color: 'var(--text-muted)', fontSize: '0.84rem' }}>
+                  Enter your <code>@{ALLOWED_EMAIL_DOMAIN}</code> email to receive a secure password recovery link.
+                </p>
+                <div className="form-field">
+                  <label htmlFor="student-forgot-email" className="form-label">
+                    University Email (@{ALLOWED_EMAIL_DOMAIN}) *
+                  </label>
+                  <input
+                    id="student-forgot-email"
+                    type="email"
+                    className="form-input"
+                    autoComplete="email"
+                    placeholder={`name@${ALLOWED_EMAIL_DOMAIN}`}
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    required
+                  />
+                </div>
+                <button type="submit" className="btn btn--primary" disabled={loading}>
+                  <Mail size={16} /> {loading ? 'Sending Recovery Link...' : 'Send Password Recovery Link'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--ghost btn--sm"
+                  onClick={() => switchStudentView('login')}
+                >
+                  Back to Sign In
+                </button>
+              </form>
+            ) : (
+              <form onSubmit={handleUniversityLogin} noValidate style={{ display: 'grid', gap: '0.85rem' }}>
+                <p style={{ color: 'var(--text-muted)', fontSize: '0.84rem' }}>
+                  {mode === 'faculty'
+                    ? `Faculty privileges are verified server-side. Sign in with your verified @${ALLOWED_EMAIL_DOMAIN} account and InnoSphere password.`
+                    : `Sign in with your @${ALLOWED_EMAIL_DOMAIN} email and InnoSphere password.`}
+                </p>
+                <div className="form-field">
+                  <label htmlFor="uni-email" className="form-label">
+                    University Email (@{ALLOWED_EMAIL_DOMAIN}) *
+                  </label>
+                  <input
+                    id="uni-email"
+                    type="email"
+                    className="form-input"
+                    autoComplete="username"
+                    placeholder={`name@${ALLOWED_EMAIL_DOMAIN}`}
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    required
+                  />
+                </div>
+                <PasswordInput
+                  id="uni-password"
+                  label="InnoSphere Password *"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  autoComplete="current-password"
+                  placeholder="Enter your InnoSphere password"
+                  show={showPassword}
+                  onToggleShow={() => setShowPassword((s) => !s)}
+                />
+                <button type="submit" className="btn btn--primary" disabled={loading}>
+                  <LogIn size={16} /> {loading ? 'Signing in...' : 'Sign In'}
+                </button>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn btn--ghost btn--sm"
+                    onClick={() => switchStudentView('forgot')}
+                  >
+                    Forgot password?
+                  </button>
+                  {mode === 'student' && (
+                    <button
+                      type="button"
+                      className="btn btn--ghost btn--sm"
+                      onClick={() => switchStudentView('register')}
+                    >
+                      New student? Register
+                    </button>
+                  )}
+                </div>
+              </form>
+            )}
+          </>
         )}
       </div>
     </div>

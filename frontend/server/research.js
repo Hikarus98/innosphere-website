@@ -12,6 +12,7 @@ import {
   validatePaperPayload,
   validatePdfPayload,
   validateReviewPayload,
+  validateStudentPassword,
   validateSubmissionPayload,
   validateTeamMemberPayload,
   validateTopicPayload,
@@ -220,15 +221,32 @@ async function resolveUniversityUser(req) {
   const check = validateGnuIndiaEmail(sbUser?.email || '');
   if (!sbUser?.id || !check.valid) return null;
 
-  const facultyRows = await safeRest(FACULTY, {
-    query: { user_id: 'eq.' + sbUser.id, select: 'user_id,designation', limit: '1' },
-  });
-  const isFaculty = Array.isArray(facultyRows) && facultyRows.length === 1;
+  const [profileRows, facultyRows] = await Promise.all([
+    safeRest('student_profiles', {
+      query: { id: 'eq.' + sbUser.id, select: 'id,email,email_verified,verification_method', limit: '1' },
+    }),
+    safeRest(FACULTY, {
+      query: { user_id: 'eq.' + sbUser.id, select: 'user_id,designation', limit: '1' },
+    }),
+  ]);
+  const profile = Array.isArray(profileRows) ? profileRows[0] : null;
+  const isUnverifiedSelfService =
+    sbUser.app_metadata?.email_verified === false ||
+    sbUser.app_metadata?.verification_method === 'self_service_unverified';
+  const confirmedIdentity = Boolean(sbUser.email_confirmed_at) && !isUnverifiedSelfService;
+  const emailVerified = confirmedIdentity && (!profile || (
+    profile.email_verified === true && profile.email?.toLowerCase() === check.email
+  ));
+
+  // Never allow an unverified account to claim faculty privileges.
+  const isFaculty = emailVerified && Array.isArray(facultyRows) && facultyRows.length === 1;
 
   return {
     id: sbUser.id,
     email: check.email,
     fullName: sbUser.user_metadata?.full_name || '',
+    emailVerified,
+    verificationMethod: profile?.verification_method || sbUser.app_metadata?.verification_method || (emailVerified ? 'verified' : 'unverified'),
     role: isFaculty ? 'faculty' : 'student',
     designation: isFaculty ? facultyRows[0].designation : '',
   };
@@ -258,8 +276,17 @@ function sameOrigin(req) {
   }
 }
 
-async function rate(req, scope, max) {
+async function rateByValue(req, scope, value, max) {
   const { key } = config();
+  const k = createHmac('sha256', key).update(scope + ':' + String(value || '')).digest('hex');
+  const r = await rest('rpc/check_rate_limit', {
+    method: 'POST',
+    body: { p_key: scope + ':' + k, p_window_ms: 600000, p_max: max },
+  });
+  if ((await r.json()) !== true) fail(429, 'Too many attempts. Please try again later.');
+}
+
+async function rate(req, scope, max) {
   const ip = String(
     req.headers['x-vercel-forwarded-for'] ||
       req.headers['x-forwarded-for'] ||
@@ -268,12 +295,102 @@ async function rate(req, scope, max) {
   )
     .split(',')[0]
     .trim();
-  const k = createHmac('sha256', key).update(scope + ':' + ip).digest('hex');
-  const r = await rest('rpc/check_rate_limit', {
+  await rateByValue(req, scope, ip, max);
+}
+
+async function registerStudent(req, body) {
+  await rate(req, 'student-register', 5);
+  const emailCheck = validateGnuIndiaEmail(body.email);
+  if (!emailCheck.valid) fail(400, emailCheck.error);
+  await rateByValue(req, 'student-register-email', emailCheck.email, 5);
+
+  const pwCheck = validateStudentPassword(body.password, body.confirmPassword);
+  if (!pwCheck.valid) fail(400, pwCheck.error);
+
+  const fullName = typeof body.fullName === 'string' ? body.fullName.trim().slice(0, 120) : '';
+  const program = typeof body.program === 'string' ? body.program.trim() : '';
+  if (program && !PROGRAMS.includes(program)) fail(400, 'Invalid program.');
+
+  // Fail closed if identity checks or the required migration are unavailable.
+  // A service outage must not bypass duplicate or privileged-account checks.
+  const [existingProfiles, existingAdmins, existingFaculty] = await Promise.all([
+    rest('student_profiles', { query: { email: 'eq.' + emailCheck.email, select: 'id,email_verified,verification_method', limit: '1' } }).then(r => r.json()),
+    rest(ADMINS, { query: { email: 'eq.' + emailCheck.email, select: 'user_id', limit: '1' } }).then(r => r.json()),
+    rest(FACULTY, { query: { email: 'eq.' + emailCheck.email, select: 'user_id', limit: '1' } }).then(r => r.json()),
+  ]);
+  if (![existingProfiles, existingAdmins, existingFaculty].every(Array.isArray)) {
+    fail(503, 'Account registration is temporarily unavailable. Please try again later.');
+  }
+  if (
+    (Array.isArray(existingProfiles) && existingProfiles.length > 0) ||
+    (Array.isArray(existingAdmins) && existingAdmins.length > 0) ||
+    (Array.isArray(existingFaculty) && existingFaculty.length > 0)
+  ) {
+    fail(409, 'An account with this @gnuindia.org email already exists. Please sign in or reset your password.');
+  }
+
+  const { url, key } = config();
+  const createRes = await fetch(new URL('/auth/v1/admin/users', url), {
     method: 'POST',
-    body: { p_key: scope + ':' + k, p_window_ms: 600000, p_max: max },
+    headers: {
+      apikey: key,
+      Authorization: 'Bearer ' + key,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      email: emailCheck.email,
+      password: body.password,
+      email_confirm: true,
+      app_metadata: {
+        email_verified: false,
+        verification_method: 'self_service_unverified',
+      },
+      user_metadata: {
+        full_name: fullName,
+      },
+    }),
+    signal: AbortSignal.timeout(9000),
   });
-  if ((await r.json()) !== true) fail(429, 'Too many attempts. Please try again later.');
+
+  const createdData = await createRes.json().catch(() => ({}));
+  if (!createRes.ok) {
+    const msg = String(createdData?.msg || createdData?.message || createdData?.error_description || '').toLowerCase();
+    if (createRes.status === 422 || msg.includes('already') || msg.includes('exists') || msg.includes('registered')) {
+      fail(409, 'An account with this @gnuindia.org email already exists. Please sign in or reset your password.');
+    }
+    if (createRes.status === 429) fail(429, 'Too many attempts. Please try again later.');
+    if (createRes.status >= 500) fail(503, 'Account registration is temporarily unavailable. Please try again later.');
+    fail(400, 'Unable to register student account.');
+  }
+
+  const createdUser = createdData?.user || createdData;
+  if (!createdUser?.id) fail(503, 'Unable to complete registration. Please try again.');
+
+  await rest('student_profiles', {
+    method: 'POST',
+    body: {
+      id: createdUser.id,
+      email: emailCheck.email,
+      full_name: fullName,
+      department: program,
+      academic_year: '',
+      email_verified: false,
+      verification_method: 'self_service_unverified',
+      verified_at: null,
+      updated_at: now(),
+    },
+    headers: { Prefer: 'return=minimal' },
+  }).catch(() => {});
+
+  return {
+    ok: true,
+    user: {
+      id: createdUser.id,
+      email: emailCheck.email,
+      fullName,
+      emailVerified: false,
+    },
+  };
 }
 
 async function login(req, res, body) {
@@ -302,11 +419,15 @@ async function login(req, res, body) {
     fail(401, 'Invalid administrator credentials.');
   }
   const auth = await response.json();
+  const isUnverifiedSelfService =
+    auth.user?.app_metadata?.email_verified === false ||
+    auth.user?.app_metadata?.verification_method === 'self_service_unverified';
   if (
     !auth?.access_token ||
     auth.user?.id !== allowed.user_id ||
     auth.user?.email?.toLowerCase() !== email ||
-    !auth.user?.email_confirmed_at
+    !auth.user?.email_confirmed_at ||
+    isUnverifiedSelfService
   ) {
     fail(401, 'Invalid administrator credentials.');
   }
@@ -590,15 +711,15 @@ export async function handleResearch(req, res, forcedAction) {
     } else if (action === 'student-me') {
       const uniUser = await requireUniversityUser(req);
       const [profiles, memberships, papers, files] = await Promise.all([
-        safeRest('student_profiles', { query: { id: 'eq.' + uniUser.id, limit: '1' } }),
-        safeRest('memberships', { query: { user_id: 'eq.' + uniUser.id, order: 'submitted_at.desc' } }),
-        safeRest('research_papers', {
+        rest('student_profiles', { query: { id: 'eq.' + uniUser.id, limit: '1' } }).then(r => r.json()),
+        rest('memberships', { query: { user_id: 'eq.' + uniUser.id, order: 'submitted_at.desc' } }).then(r => r.json()),
+        rest('research_papers', {
           query:
             uniUser.role === 'faculty'
               ? { select: '*', order: 'created_at.desc' }
               : { owner_id: 'eq.' + uniUser.id, order: 'created_at.desc' },
-        }),
-        safeRest('paper_files', { query: { owner_id: 'eq.' + uniUser.id, order: 'uploaded_at.desc' } }),
+        }).then(r => r.json()),
+        rest('paper_files', { query: { owner_id: 'eq.' + uniUser.id, order: 'uploaded_at.desc' } }).then(r => r.json()),
       ]);
       result = {
         ok: true,
@@ -690,6 +811,8 @@ export async function handleResearch(req, res, forcedAction) {
       const b = input(req);
       if (action === 'login') {
         result = await login(req, res, b);
+      } else if (action === 'student-register') {
+        result = await registerStudent(req, b);
       } else if (action === 'logout') {
         if (token(req)) await rest(SESSIONS, { method: 'DELETE', query: { token_hash: 'eq.' + hash(token(req)) } });
         setCookie(res, '', 0);
@@ -712,21 +835,46 @@ export async function handleResearch(req, res, forcedAction) {
         result = { ok: true, id: rec.id };
       } else if (action === 'student-sync') {
         const uniUser = await requireUniversityUser(req);
-        const prog = typeof b.program === 'string' ? b.program.trim() : '';
+        const existingRows = await rest('student_profiles', {
+          query: { id: 'eq.' + uniUser.id, select: '*', limit: '1' },
+        }).then(r => r.json());
+        const existingProfile = Array.isArray(existingRows) ? existingRows[0] : null;
+        const value = (key, old, max) => typeof b[key] === 'string'
+          ? b[key].trim().slice(0, max)
+          : (old || '');
+        const prog = value('program', existingProfile?.department, 80);
         if (prog && !PROGRAMS.includes(prog)) fail(400, 'Invalid program.');
-        const profileRes = await rest('student_profiles', {
-          method: 'POST',
-          body: {
-            id: uniUser.id,
-            email: uniUser.email,
-            full_name: typeof b.fullName === 'string' ? b.fullName.trim().slice(0, 120) : uniUser.fullName,
-            department: prog,
-            academic_year: typeof b.academicYear === 'string' ? b.academicYear.trim().slice(0, 80) : '',
-            updated_at: now(),
-          },
-          headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
-        });
-        result = { ok: true, student: uniUser, profile: (await profileRes.json())[0] || null };
+        const fields = {
+          full_name: value('fullName', existingProfile?.full_name || uniUser.fullName || uniUser.email.split('@')[0], 120),
+          department: prog,
+          academic_year: value('academicYear', existingProfile?.academic_year, 80),
+          research_interests: value('interests', existingProfile?.research_interests, 300),
+          skills: value('skills', existingProfile?.skills, 300),
+          updated_at: now(),
+        };
+        if (!fields.full_name) fail(400, 'Enter your name.');
+        const profileRes = existingProfile
+          ? await rest('student_profiles', {
+              method: 'PATCH',
+              query: { id: 'eq.' + uniUser.id },
+              body: fields,
+              headers: { Prefer: 'return=representation' },
+            })
+          : await rest('student_profiles', {
+              method: 'POST',
+              body: {
+                ...fields,
+                id: uniUser.id,
+                email: uniUser.email,
+                email_verified: uniUser.emailVerified,
+                verification_method: uniUser.verificationMethod,
+                verified_at: uniUser.emailVerified ? now() : null,
+              },
+              headers: { Prefer: 'return=representation' },
+            });
+        const profile = (await profileRes.json())[0];
+        if (!profile) fail(503, 'Unable to save profile. Please try again.');
+        result = { ok: true, student: uniUser, profile };
       } else if (action === 'paper-submit') {
         await rate(req, 'paper-submit', 15);
         const uniUser = await requireUniversityUser(req);

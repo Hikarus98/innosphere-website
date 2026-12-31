@@ -56,6 +56,22 @@ export function validateUniversityEmail(raw) {
 export const validateGnuIndiaEmail = validateUniversityEmail;
 export const STUDENT_EMAIL_ERROR = UNIVERSITY_EMAIL_ERROR;
 
+export const PASSWORD_POLICY_ERROR =
+  'Password must be 8–128 characters and include at least one letter and one number.';
+
+export function validateStudentPassword(password, confirmPassword) {
+  if (typeof password !== 'string' || password.length < 8 || password.length > 128) {
+    return { valid: false, error: PASSWORD_POLICY_ERROR };
+  }
+  if (!/[A-Za-z]/.test(password) || !/[0-9]/.test(password)) {
+    return { valid: false, error: PASSWORD_POLICY_ERROR };
+  }
+  if (confirmPassword !== undefined && password !== confirmPassword) {
+    return { valid: false, error: 'Passwords do not match.' };
+  }
+  return { valid: true, error: '' };
+}
+
 export function normalizeProgram(value) {
   const v = String(value || '').trim();
   if (PROGRAMS.includes(v)) return v;

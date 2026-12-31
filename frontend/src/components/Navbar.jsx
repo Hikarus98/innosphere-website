@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight, ArrowUp, BookOpen, Compass, LayoutDashboard, LogIn, Menu, User, X } from 'lucide-react';
+import { ArrowRight, ArrowUp, BookOpen, Compass, LayoutDashboard, LogIn, LogOut, Menu, User, X } from 'lucide-react';
 import innoLogo from '../assets/innosphere-logo.jpg';
 
 export function Navbar({
@@ -9,6 +9,7 @@ export function Navbar({
   authSession,
   onOpenAuthModal,
   onOpenProfile,
+  onLogout,
 }) {
   const [scrolled, setScrolled] = useState(false);
   const [scrollProgress, setScrollProgress] = useState(0);
@@ -102,16 +103,31 @@ export function Navbar({
             </a>
 
             {authSession ? (
-              <button
-                type="button"
-                className="btn btn--secondary btn--sm"
-                onClick={() => {
-                  setMobileOpen(false);
-                  onOpenProfile?.();
-                }}
-              >
-                <User size={14} /> {authSession.label || 'Profile'}
-              </button>
+              <>
+                <button
+                  type="button"
+                  className="btn btn--secondary btn--sm"
+                  onClick={() => {
+                    setMobileOpen(false);
+                    onOpenProfile?.();
+                  }}
+                >
+                  <User size={14} /> {authSession.label || 'Profile'}
+                </button>
+                {onLogout && (
+                  <button
+                    type="button"
+                    className="btn btn--ghost btn--sm"
+                    aria-label="Sign out"
+                    onClick={() => {
+                      setMobileOpen(false);
+                      onLogout();
+                    }}
+                  >
+                    <LogOut size={14} /> Sign Out
+                  </button>
+                )}
+              </>
             ) : (
               <button
                 type="button"
@@ -164,16 +180,30 @@ export function Navbar({
               Join InnoSphere
             </a>
             {authSession ? (
-              <button
-                type="button"
-                className="btn btn--secondary btn--sm"
-                onClick={() => {
-                  setMobileOpen(false);
-                  onOpenProfile?.();
-                }}
-              >
-                <User size={14} /> {authSession.label || 'Profile'}
-              </button>
+              <>
+                <button
+                  type="button"
+                  className="btn btn--secondary btn--sm"
+                  onClick={() => {
+                    setMobileOpen(false);
+                    onOpenProfile?.();
+                  }}
+                >
+                  <User size={14} /> {authSession.label || 'Profile'}
+                </button>
+                {onLogout && (
+                  <button
+                    type="button"
+                    className="btn btn--ghost btn--sm"
+                    onClick={() => {
+                      setMobileOpen(false);
+                      onLogout();
+                    }}
+                  >
+                    <LogOut size={14} /> Sign Out
+                  </button>
+                )}
+              </>
             ) : (
               <button
                 type="button"
@@ -183,7 +213,7 @@ export function Navbar({
                   onOpenAuthModal?.();
                 }}
               >
-                <LogIn size={14} /> Login / Verify
+                <LogIn size={14} /> Login / Register
               </button>
             )}
           </nav>
