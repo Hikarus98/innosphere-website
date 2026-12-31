@@ -16,7 +16,7 @@ process.env.SUPABASE_SERVICE_ROLE_KEY='mock-only';
 const members=new Map(),sessions=new Map(),photos=new Map();
 const studentProfiles=new Map(),facultyRows=new Map(),authUsers=new Map();
 let currentBearerUser=null;
-let rateAllowed=true;
+let rateAllowed=true, profileLookupAvailable=true;
 const reply=(data,status=200,headers={})=>new Response(data===null?null:JSON.stringify(data),{status,headers});
 globalThis.fetch=async (url,opt={})=>{
   const u=new URL(url),method=opt.method||'GET',p=u.pathname;
@@ -41,6 +41,7 @@ globalThis.fetch=async (url,opt={})=>{
     return reply({user:created},200);
   }
   if(p.endsWith('/student_profiles')){
+    if(!profileLookupAvailable) return reply({error:'unavailable'},503);
     const id=eq('id'),email=eq('email');
     if(method==='POST'){
       studentProfiles.set(body.id,body);
@@ -260,6 +261,13 @@ test('Student email/password registration enforces domain, rate limit, duplicate
   assert.equal((await call('student-register', { email: 's1@gnuindia.org', password: 'InnoPass123', confirmPassword: 'InnoPass123' })).status, 429);
   rateAllowed = true;
 
+  // No new Auth user may be created while profile identity checks are unavailable.
+  profileLookupAvailable=false;
+  const countBeforeFailure=authUsers.size;
+  assert.equal((await call('student-register', { email:'blocked@gnuindia.org', password:'InnoPass123', confirmPassword:'InnoPass123' })).status,503);
+  assert.equal(authUsers.size,countBeforeFailure);
+  profileLookupAvailable=true;
+
   // Successful self-service registration marks account unverified
   const reg = await call('student-register', {
     email: 'newstudent@gnuindia.org',
@@ -304,6 +312,13 @@ test('Student email/password registration enforces domain, rate limit, duplicate
   assert.equal(me.status, 200);
   assert.equal(me.data.student.emailVerified, false);
   assert.equal(me.data.student.role, 'student');
+
+  // A stale or inconsistent profile flag must not override trusted Auth metadata.
+  studentProfiles.get(reg.data.user.id).email_verified = true;
+  const inconsistent = await call('student-me', undefined, { headers: { authorization: 'Bearer student-jwt' } });
+  assert.equal(inconsistent.data.student.emailVerified, false);
+  assert.equal(inconsistent.data.student.role, 'student');
+  studentProfiles.get(reg.data.user.id).email_verified = false;
 
   // student-sync cannot escalate email_verified for unverified user
   const syncRes = await call('student-sync', { fullName: 'Updated Name', program: 'BCA', email_verified: true }, { headers: { authorization: 'Bearer student-jwt' } });

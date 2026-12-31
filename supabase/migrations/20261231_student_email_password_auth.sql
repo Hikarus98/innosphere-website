@@ -25,15 +25,37 @@ begin
     add column if not exists verified_at timestamptz;
 
   if not v_col_exists then
-    -- Preserve all pre-existing student identities created under the prior verified OTP flow.
-    update public.student_profiles
+    -- Preserve only matching, actually confirmed legacy Auth identities.
+    update public.student_profiles as p
     set
       email_verified = true,
       verification_method = 'legacy_otp_verified',
-      verified_at = coalesce(created_at, now())
-    where email_verified = false;
+      verified_at = u.email_confirmed_at
+    from auth.users as u
+    where p.id = u.id
+      and lower(trim(p.email)) = lower(trim(u.email))
+      and u.email_confirmed_at is not null
+      and coalesce(u.raw_app_meta_data->>'email_verified', '') <> 'false'
+      and coalesce(u.raw_app_meta_data->>'verification_method', '') <> 'self_service_unverified'
+      and p.email_verified = false;
   end if;
 end $$;
+
+-- Reconcile a prior partially applied prototype migration without deleting data.
+update public.student_profiles as p
+set email_verified = false, verification_method = 'unverified', verified_at = null
+where p.email_verified = true and not exists (
+  select 1 from auth.users as u
+  where u.id = p.id
+    and lower(trim(u.email)) = lower(trim(p.email))
+    and u.email_confirmed_at is not null
+    and coalesce(u.raw_app_meta_data->>'email_verified', '') <> 'false'
+    and coalesce(u.raw_app_meta_data->>'verification_method', '') <> 'self_service_unverified'
+);
+
+-- All profile mutations are already handled by the service-role student-sync
+-- endpoint. Retain own-row read access but prevent direct client email squatting.
+revoke insert, update on public.student_profiles from anon, authenticated;
 
 -- 2. Prevent authenticated clients from tampering with verification status or immutable identity fields.
 create or replace function public.protect_student_profile_verification()
@@ -90,7 +112,7 @@ begin
     );
   end if;
 
-  if v_domain = 'gnuindia.org' then
+  if v_domain = 'gnuindia.org' and v_email ~ '^[^@[:space:]]+@gnuindia[.]org$' then
     return '{}'::jsonb;
   end if;
 

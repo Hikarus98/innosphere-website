@@ -223,7 +223,7 @@ async function resolveUniversityUser(req) {
 
   const [profileRows, facultyRows] = await Promise.all([
     safeRest('student_profiles', {
-      query: { id: 'eq.' + sbUser.id, select: 'id,email_verified,verification_method', limit: '1' },
+      query: { id: 'eq.' + sbUser.id, select: 'id,email,email_verified,verification_method', limit: '1' },
     }),
     safeRest(FACULTY, {
       query: { user_id: 'eq.' + sbUser.id, select: 'user_id,designation', limit: '1' },
@@ -233,9 +233,10 @@ async function resolveUniversityUser(req) {
   const isUnverifiedSelfService =
     sbUser.app_metadata?.email_verified === false ||
     sbUser.app_metadata?.verification_method === 'self_service_unverified';
-  const emailVerified = profile
-    ? Boolean(profile.email_verified)
-    : Boolean(sbUser.email_confirmed_at) && !isUnverifiedSelfService;
+  const confirmedIdentity = Boolean(sbUser.email_confirmed_at) && !isUnverifiedSelfService;
+  const emailVerified = confirmedIdentity && (!profile || (
+    profile.email_verified === true && profile.email?.toLowerCase() === check.email
+  ));
 
   // Never allow an unverified account to claim faculty privileges.
   const isFaculty = emailVerified && Array.isArray(facultyRows) && facultyRows.length === 1;
@@ -310,12 +311,16 @@ async function registerStudent(req, body) {
   const program = typeof body.program === 'string' ? body.program.trim() : '';
   if (program && !PROGRAMS.includes(program)) fail(400, 'Invalid program.');
 
-  // Duplicate-account and privilege-protection checks (never claim existing accounts).
+  // Fail closed if identity checks or the required migration are unavailable.
+  // A service outage must not bypass duplicate or privileged-account checks.
   const [existingProfiles, existingAdmins, existingFaculty] = await Promise.all([
-    safeRest('student_profiles', { query: { email: 'eq.' + emailCheck.email, select: 'id', limit: '1' } }),
-    safeRest(ADMINS, { query: { email: 'eq.' + emailCheck.email, select: 'user_id', limit: '1' } }),
-    safeRest(FACULTY, { query: { email: 'eq.' + emailCheck.email, select: 'user_id', limit: '1' } }),
+    rest('student_profiles', { query: { email: 'eq.' + emailCheck.email, select: 'id,email_verified,verification_method', limit: '1' } }).then(r => r.json()),
+    rest(ADMINS, { query: { email: 'eq.' + emailCheck.email, select: 'user_id', limit: '1' } }).then(r => r.json()),
+    rest(FACULTY, { query: { email: 'eq.' + emailCheck.email, select: 'user_id', limit: '1' } }).then(r => r.json()),
   ]);
+  if (![existingProfiles, existingAdmins, existingFaculty].every(Array.isArray)) {
+    fail(503, 'Account registration is temporarily unavailable. Please try again later.');
+  }
   if (
     (Array.isArray(existingProfiles) && existingProfiles.length > 0) ||
     (Array.isArray(existingAdmins) && existingAdmins.length > 0) ||
@@ -354,7 +359,8 @@ async function registerStudent(req, body) {
       fail(409, 'An account with this @gnuindia.org email already exists. Please sign in or reset your password.');
     }
     if (createRes.status === 429) fail(429, 'Too many attempts. Please try again later.');
-    fail(400, createdData?.msg || createdData?.message || 'Unable to register student account.');
+    if (createRes.status >= 500) fail(503, 'Account registration is temporarily unavailable. Please try again later.');
+    fail(400, 'Unable to register student account.');
   }
 
   const createdUser = createdData?.user || createdData;
