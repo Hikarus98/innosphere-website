@@ -14,6 +14,8 @@ process.env.ADMIN_TOKEN=adminPass;
 process.env.SUPABASE_URL='https://test.invalid';
 process.env.SUPABASE_SERVICE_ROLE_KEY='mock-only';
 const members=new Map(),sessions=new Map(),photos=new Map();
+const studentProfiles=new Map(),facultyRows=new Map(),authUsers=new Map();
+let currentBearerUser=null;
 let rateAllowed=true;
 const reply=(data,status=200,headers={})=>new Response(data===null?null:JSON.stringify(data),{status,headers});
 globalThis.fetch=async (url,opt={})=>{
@@ -27,6 +29,39 @@ globalThis.fetch=async (url,opt={})=>{
   }
   const body=opt.body?JSON.parse(opt.body):null;
   const eq=(key)=>u.searchParams.get(key)?.replace(/^eq\./,'');
+  if(p==='/auth/v1/user'){
+    if(!currentBearerUser||opt.headers.Authorization!=='Bearer '+currentBearerUser.token) return reply({error:'invalid_token'},401);
+    return reply(currentBearerUser.user);
+  }
+  if(p==='/auth/v1/admin/users'&&method==='POST'){
+    if(authUsers.has(body.email)) return reply({msg:'User already registered'},422);
+    const id='11111111-1111-4111-8111-'+String(authUsers.size+1).padStart(12,'0');
+    const created={id,email:body.email,email_confirmed_at:body.email_confirm?'2026-12-31T00:00:00Z':null,app_metadata:body.app_metadata||{},user_metadata:body.user_metadata||{}};
+    authUsers.set(body.email,created);
+    return reply({user:created},200);
+  }
+  if(p.endsWith('/student_profiles')){
+    const id=eq('id'),email=eq('email');
+    if(method==='POST'){
+      studentProfiles.set(body.id,body);
+      return reply([body],201);
+    }
+    if(method==='PATCH'){
+      const prev=studentProfiles.get(id);
+      if(!prev) return reply([]);
+      const next={...prev,...body};
+      studentProfiles.set(id,next);
+      return reply([next]);
+    }
+    return reply([...studentProfiles.values()].filter(x=>(!id||x.id===id)&&(!email||x.email===email)));
+  }
+  if(p.endsWith('/innosphere_faculty')){
+    const id=eq('user_id'),email=eq('email');
+    return reply([...facultyRows.values()].filter(x=>(!id||x.user_id===id)&&(!email||x.email===email)));
+  }
+  if(p.endsWith('/research_papers')||p.endsWith('/paper_files')){
+    return reply([]);
+  }
   if(p==='/auth/v1/token'){
     authCalls++;
     assert.equal(u.searchParams.get('grant_type'),'password');
@@ -200,4 +235,97 @@ test('Redesign v2 validators enforce @gnuindia.org, departments, PDF signature, 
 
   const futureStart = new Date(Date.now() + 86400_000 * 2).toISOString();
   assert.equal(classifyEventStatus({ startAt: futureStart }), 'Upcoming');
+});
+
+test('Student email/password registration enforces domain, rate limit, duplicates, and unverified isolation', async () => {
+  const { validateStudentPassword } = await import('./validators.js');
+  assert.equal(validateStudentPassword('short1', 'short1').valid, false);
+  assert.equal(validateStudentPassword('NoDigitsHere', 'NoDigitsHere').valid, false);
+  assert.equal(validateStudentPassword('12345678', '12345678').valid, false);
+  assert.equal(validateStudentPassword('InnoPass123', 'Mismatch123').valid, false);
+  assert.equal(validateStudentPassword('InnoPass123', 'InnoPass123').valid, true);
+
+  // Cross-origin blocked
+  assert.equal((await call('student-register', { email: 's1@gnuindia.org', password: 'InnoPass123', confirmPassword: 'InnoPass123' }, { origin: 'https://evil.test' })).status, 403);
+
+  // Non-@gnuindia.org rejected on backend
+  assert.equal((await call('student-register', { email: 's1@gmail.com', password: 'InnoPass123', confirmPassword: 'InnoPass123' })).status, 400);
+
+  // Weak or mismatched password rejected on backend
+  assert.equal((await call('student-register', { email: 's1@gnuindia.org', password: 'weak', confirmPassword: 'weak' })).status, 400);
+  assert.equal((await call('student-register', { email: 's1@gnuindia.org', password: 'InnoPass123', confirmPassword: 'OtherPass123' })).status, 400);
+
+  // Rate limiting enforced
+  rateAllowed = false;
+  assert.equal((await call('student-register', { email: 's1@gnuindia.org', password: 'InnoPass123', confirmPassword: 'InnoPass123' })).status, 429);
+  rateAllowed = true;
+
+  // Successful self-service registration marks account unverified
+  const reg = await call('student-register', {
+    email: 'newstudent@gnuindia.org',
+    password: 'InnoPass123',
+    confirmPassword: 'InnoPass123',
+    fullName: 'New Student',
+  });
+  assert.equal(reg.status, 200);
+  assert.equal(reg.data.ok, true);
+  assert.equal(reg.data.user.email, 'newstudent@gnuindia.org');
+  assert.equal(reg.data.user.emailVerified, false);
+
+  const profile = studentProfiles.get(reg.data.user.id);
+  assert.equal(profile.email_verified, false);
+  assert.equal(profile.verification_method, 'self_service_unverified');
+
+  // Duplicate registration rejected (409)
+  const dup = await call('student-register', {
+    email: 'newstudent@gnuindia.org',
+    password: 'InnoPass123',
+    confirmPassword: 'InnoPass123',
+  });
+  assert.equal(dup.status, 409);
+
+  // Existing faculty email cannot be re-registered
+  const facId = '22222222-2222-4222-8222-222222222222';
+  facultyRows.set(facId, { user_id: facId, email: 'faculty@gnuindia.org', designation: 'Professor' });
+  const facDup = await call('student-register', {
+    email: 'faculty@gnuindia.org',
+    password: 'InnoPass123',
+    confirmPassword: 'InnoPass123',
+  });
+  assert.equal(facDup.status, 409);
+
+  // Unverified self-service user cannot claim faculty privileges even if user_id is present
+  facultyRows.set(reg.data.user.id, { user_id: reg.data.user.id, email: 'newstudent@gnuindia.org', designation: 'Spoofed' });
+  currentBearerUser = {
+    token: 'student-jwt',
+    user: authUsers.get('newstudent@gnuindia.org'),
+  };
+  const me = await call('student-me', undefined, { headers: { authorization: 'Bearer student-jwt' } });
+  assert.equal(me.status, 200);
+  assert.equal(me.data.student.emailVerified, false);
+  assert.equal(me.data.student.role, 'student');
+
+  // student-sync cannot escalate email_verified for unverified user
+  const syncRes = await call('student-sync', { fullName: 'Updated Name', program: 'BCA', email_verified: true }, { headers: { authorization: 'Bearer student-jwt' } });
+  assert.equal(syncRes.status, 200);
+  assert.equal(studentProfiles.get(reg.data.user.id).email_verified, false);
+
+  // Pre-existing verified student identity is preserved on student-sync
+  const legacyId = '33333333-3333-4333-8333-333333333333';
+  studentProfiles.set(legacyId, {
+    id: legacyId,
+    email: 'legacy@gnuindia.org',
+    full_name: 'Legacy Student',
+    email_verified: true,
+    verification_method: 'legacy_otp_verified',
+  });
+  currentBearerUser = {
+    token: 'legacy-jwt',
+    user: { id: legacyId, email: 'legacy@gnuindia.org', email_confirmed_at: '2026-12-20T00:00:00Z', app_metadata: {} },
+  };
+  const legacySync = await call('student-sync', { fullName: 'Legacy Student Updated', program: 'MCA' }, { headers: { authorization: 'Bearer legacy-jwt' } });
+  assert.equal(legacySync.status, 200);
+  assert.equal(studentProfiles.get(legacyId).email_verified, true);
+  assert.equal(studentProfiles.get(legacyId).verification_method, 'legacy_otp_verified');
+  currentBearerUser = null;
 });

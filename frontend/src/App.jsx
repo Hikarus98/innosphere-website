@@ -41,6 +41,7 @@ import {
   fetchStudentRecords,
   getStudentSession,
   onStudentAuthChange,
+  signOutStudent,
 } from './services/studentAuthService';
 
 const DEFAULT_USER = {
@@ -62,6 +63,7 @@ export default function App() {
   const [studentSession, setStudentSession] = useState(null);
   const [studentRecords, setStudentRecords] = useState(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authModalView, setAuthModalView] = useState('login');
 
   const [currentUser, setCurrentUser] = useState(() => {
     const saved = persisted?.currentUser;
@@ -145,8 +147,12 @@ export default function App() {
       refreshState(session?.accessToken || '');
     });
 
-    const unsubStudent = onStudentAuthChange((session) => {
+    const unsubStudent = onStudentAuthChange((session, event) => {
       setStudentSession(session);
+      if (event === 'PASSWORD_RECOVERY') {
+        setAuthModalView('recovery');
+        setAuthModalOpen(true);
+      }
       if (session?.accessToken) {
         setCurrentUser((prev) => ({
           ...prev,
@@ -156,7 +162,20 @@ export default function App() {
         fetchStudentRecords(session.accessToken)
           .then((res) => {
             setStudentRecords(res.records);
-            if (res.student?.role === 'faculty') {
+            if (res.student) {
+              setStudentSession((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      user: {
+                        ...prev.user,
+                        emailVerified: Boolean(res.student.emailVerified),
+                      },
+                    }
+                  : prev
+              );
+            }
+            if (res.student?.role === 'faculty' && res.student?.emailVerified) {
               setCurrentUser((prev) => ({ ...prev, role: prev.role === 'admin' ? 'admin' : 'faculty' }));
             }
           })
@@ -199,6 +218,15 @@ export default function App() {
     }, 60);
   };
 
+  const handleStudentLogout = async () => {
+    await signOutStudent();
+    setStudentSession(null);
+    setStudentRecords(null);
+    setCurrentUser((prev) => (prev.role === 'admin' ? prev : { ...DEFAULT_USER, role: 'member' }));
+    showToast('Signed out of university account');
+    refreshState('');
+  };
+
   const handleToggleRole = async () => {
     if (currentUser.role === 'admin') {
       await logoutAdmin();
@@ -206,6 +234,7 @@ export default function App() {
       if (platformTab === 'admin') setPlatformTab('dashboard');
       showToast('Signed out of administrator session');
     } else {
+      setAuthModalView('login');
       setAuthModalOpen(true);
     }
   };
@@ -222,7 +251,11 @@ export default function App() {
       <Navbar
         viewMode={viewMode}
         authSession={authSessionBadge}
-        onOpenAuthModal={() => setAuthModalOpen(true)}
+        onOpenAuthModal={() => {
+          setAuthModalView('login');
+          setAuthModalOpen(true);
+        }}
+        onLogout={currentUser.role === 'admin' ? handleToggleRole : studentSession ? handleStudentLogout : undefined}
         onOpenProfile={() => {
           setPlatformTab(currentUser.role === 'admin' ? 'admin' : 'profile');
           setViewMode('platform');
@@ -236,8 +269,13 @@ export default function App() {
       />
 
       <AuthModal
+        key={authModalOpen ? `open-${authModalView}` : 'closed'}
         open={authModalOpen}
-        onClose={() => setAuthModalOpen(false)}
+        initialView={authModalView}
+        onClose={() => {
+          setAuthModalOpen(false);
+          setAuthModalView('login');
+        }}
         onStudentAuthenticated={(session) => {
           setStudentSession(session);
           showToast(`Signed in as ${session.user.email}`);
@@ -426,7 +464,11 @@ export default function App() {
                   user={currentUser}
                   studentSession={studentSession}
                   studentRecords={studentRecords}
-                  onOpenStudentAuth={() => setAuthModalOpen(true)}
+                  onOpenStudentAuth={() => {
+                    setAuthModalView('login');
+                    setAuthModalOpen(true);
+                  }}
+                  onStudentLogout={handleStudentLogout}
                   onUpdateProfile={setCurrentUser}
                   submissions={studentRecords?.researchPapers || []}
                 />

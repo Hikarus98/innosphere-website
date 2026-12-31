@@ -157,14 +157,14 @@ export function JoinSection({ studentSession, onOpenAuthModal, onMembershipSubmi
               {!studentSession ? (
                 <div style={{ textAlign: 'center', padding: '1.75rem 1rem' }}>
                   <h3 style={{ fontSize: '1.2rem', marginBottom: '0.5rem' }}>
-                    Verify Your University Email
+                    Sign In with Your University Email
                   </h3>
                   <p style={{ color: 'var(--text-muted)', fontSize: '0.92rem', marginBottom: '1.25rem' }}>
-                    Sign in with your official <code>@gnuindia.org</code> email address to submit your
+                    Sign in or register with your official <code>@gnuindia.org</code> email address to submit your
                     UICSA membership application and track review status.
                   </p>
                   <button type="button" className="btn btn--primary" onClick={onOpenAuthModal}>
-                    <LogIn size={16} /> Sign In with University Email
+                    <LogIn size={16} /> Sign In / Register with University Email
                   </button>
                 </div>
               ) : submitResult ? (

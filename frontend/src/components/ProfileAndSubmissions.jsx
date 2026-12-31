@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Award, CheckCircle2, Edit3, FilePlus2, FileUp, FolderOpen, LogIn, UserCheck } from 'lucide-react';
+import { Award, CheckCircle2, Edit3, FilePlus2, FileUp, FolderOpen, LogIn, LogOut, UserCheck } from 'lucide-react';
 import { getPaperSignedUrl, reviewPaperOnServer, submitResearchPaper, updateResearchPaper } from '../services/researchService';
 import { PROGRAMS, fileToBase64, validatePdfFile } from '../utils/validation';
 
@@ -8,6 +8,7 @@ export function ProfileView({
   studentSession,
   studentRecords,
   onOpenStudentAuth,
+  onStudentLogout,
   onUpdateProfile,
   submissions = [],
 }) {
@@ -107,10 +108,16 @@ export function ProfileView({
                 </div>
               </div>
 
-              {!studentSession && (
+              {!studentSession ? (
                 <button type="button" className="btn btn--primary btn--sm" onClick={onOpenStudentAuth}>
                   <LogIn size={14} /> Login with @gnuindia.org
                 </button>
+              ) : (
+                onStudentLogout && (
+                  <button type="button" className="btn btn--secondary btn--sm" onClick={onStudentLogout}>
+                    <LogOut size={14} /> Sign Out
+                  </button>
+                )
               )}
             </>
           )}
@@ -137,7 +144,9 @@ export function ProfileView({
             </div>
             <p style={{ color: 'var(--text-muted)', fontSize: '0.88rem' }}>
               {studentSession
-                ? `Verified university account: ${studentSession.user.email} (${user.role === 'faculty' ? 'Faculty' : user.role === 'admin' ? 'Administrator' : 'Student'})`
+                ? studentSession.user?.emailVerified === false
+                  ? `Self-service university account (unverified email): ${studentSession.user.email} (Student)`
+                  : `Verified university account: ${studentSession.user.email} (${user.role === 'faculty' ? 'Faculty' : user.role === 'admin' ? 'Administrator' : 'Student'})`
                 : 'Sign in with your @gnuindia.org email to manage drafts, submit papers, and track reviews.'}
             </p>
           </div>
