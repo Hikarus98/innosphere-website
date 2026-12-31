@@ -711,15 +711,15 @@ export async function handleResearch(req, res, forcedAction) {
     } else if (action === 'student-me') {
       const uniUser = await requireUniversityUser(req);
       const [profiles, memberships, papers, files] = await Promise.all([
-        safeRest('student_profiles', { query: { id: 'eq.' + uniUser.id, limit: '1' } }),
-        safeRest('memberships', { query: { user_id: 'eq.' + uniUser.id, order: 'submitted_at.desc' } }),
-        safeRest('research_papers', {
+        rest('student_profiles', { query: { id: 'eq.' + uniUser.id, limit: '1' } }).then(r => r.json()),
+        rest('memberships', { query: { user_id: 'eq.' + uniUser.id, order: 'submitted_at.desc' } }).then(r => r.json()),
+        rest('research_papers', {
           query:
             uniUser.role === 'faculty'
               ? { select: '*', order: 'created_at.desc' }
               : { owner_id: 'eq.' + uniUser.id, order: 'created_at.desc' },
-        }),
-        safeRest('paper_files', { query: { owner_id: 'eq.' + uniUser.id, order: 'uploaded_at.desc' } }),
+        }).then(r => r.json()),
+        rest('paper_files', { query: { owner_id: 'eq.' + uniUser.id, order: 'uploaded_at.desc' } }).then(r => r.json()),
       ]);
       result = {
         ok: true,
@@ -835,42 +835,46 @@ export async function handleResearch(req, res, forcedAction) {
         result = { ok: true, id: rec.id };
       } else if (action === 'student-sync') {
         const uniUser = await requireUniversityUser(req);
-        const prog = typeof b.program === 'string' ? b.program.trim() : '';
-        if (prog && !PROGRAMS.includes(prog)) fail(400, 'Invalid program.');
-        const existingRows = await safeRest('student_profiles', {
-          query: { id: 'eq.' + uniUser.id, select: 'id,email_verified,verification_method,verified_at', limit: '1' },
-        });
+        const existingRows = await rest('student_profiles', {
+          query: { id: 'eq.' + uniUser.id, select: '*', limit: '1' },
+        }).then(r => r.json());
         const existingProfile = Array.isArray(existingRows) ? existingRows[0] : null;
-        const fullName = typeof b.fullName === 'string' ? b.fullName.trim().slice(0, 120) : uniUser.fullName;
-        const academicYear = typeof b.academicYear === 'string' ? b.academicYear.trim().slice(0, 80) : '';
+        const value = (key, old, max) => typeof b[key] === 'string'
+          ? b[key].trim().slice(0, max)
+          : (old || '');
+        const prog = value('program', existingProfile?.department, 80);
+        if (prog && !PROGRAMS.includes(prog)) fail(400, 'Invalid program.');
+        const fields = {
+          full_name: value('fullName', existingProfile?.full_name || uniUser.fullName || uniUser.email.split('@')[0], 120),
+          department: prog,
+          academic_year: value('academicYear', existingProfile?.academic_year, 80),
+          research_interests: value('interests', existingProfile?.research_interests, 300),
+          skills: value('skills', existingProfile?.skills, 300),
+          updated_at: now(),
+        };
+        if (!fields.full_name) fail(400, 'Enter your name.');
         const profileRes = existingProfile
           ? await rest('student_profiles', {
               method: 'PATCH',
               query: { id: 'eq.' + uniUser.id },
-              body: {
-                full_name: fullName,
-                department: prog,
-                academic_year: academicYear,
-                updated_at: now(),
-              },
+              body: fields,
               headers: { Prefer: 'return=representation' },
             })
           : await rest('student_profiles', {
               method: 'POST',
               body: {
+                ...fields,
                 id: uniUser.id,
                 email: uniUser.email,
-                full_name: fullName,
-                department: prog,
-                academic_year: academicYear,
                 email_verified: uniUser.emailVerified,
                 verification_method: uniUser.verificationMethod,
                 verified_at: uniUser.emailVerified ? now() : null,
-                updated_at: now(),
               },
               headers: { Prefer: 'return=representation' },
             });
-        result = { ok: true, student: uniUser, profile: (await profileRes.json())[0] || null };
+        const profile = (await profileRes.json())[0];
+        if (!profile) fail(503, 'Unable to save profile. Please try again.');
+        result = { ok: true, student: uniUser, profile };
       } else if (action === 'paper-submit') {
         await rate(req, 'paper-submit', 15);
         const uniUser = await requireUniversityUser(req);

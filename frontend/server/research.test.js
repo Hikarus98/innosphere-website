@@ -14,7 +14,7 @@ process.env.ADMIN_TOKEN=adminPass;
 process.env.SUPABASE_URL='https://test.invalid';
 process.env.SUPABASE_SERVICE_ROLE_KEY='mock-only';
 const members=new Map(),sessions=new Map(),photos=new Map();
-const studentProfiles=new Map(),facultyRows=new Map(),authUsers=new Map();
+const studentProfiles=new Map(),facultyRows=new Map(),authUsers=new Map(),papers=new Map(),paperFiles=new Map();
 let currentBearerUser=null;
 let rateAllowed=true, profileLookupAvailable=true;
 const reply=(data,status=200,headers={})=>new Response(data===null?null:JSON.stringify(data),{status,headers});
@@ -22,7 +22,7 @@ globalThis.fetch=async (url,opt={})=>{
   const u=new URL(url),method=opt.method||'GET',p=u.pathname;
   assert.equal(u.hostname,'test.invalid');
   if(p.endsWith('/rpc/check_rate_limit')) return reply(rateAllowed);
-  if(p.endsWith('/memberships')) return reply(null,200,{'content-range':'0-0/7'});
+  if(p.endsWith('/memberships')) return u.searchParams.has('user_id') ? reply([]) : reply(null,200,{'content-range':'0-0/7'});
   if(p.includes('/storage/v1/object/')){
     if(method==='POST'){photos.set(p,opt.body);return reply({});}
     if(method==='DELETE'){photos.delete(p);return reply({});}
@@ -61,7 +61,10 @@ globalThis.fetch=async (url,opt={})=>{
     return reply([...facultyRows.values()].filter(x=>(!id||x.user_id===id)&&(!email||x.email===email)));
   }
   if(p.endsWith('/research_papers')||p.endsWith('/paper_files')){
-    return reply([]);
+    const table=p.endsWith('/research_papers')?papers:paperFiles;
+    if(method==='POST'){table.set(body.id,body);return reply([body],201);}
+    if(method==='PATCH'){table.set(eq('id'),{...table.get(eq('id')),...body});return reply([table.get(eq('id'))]);}
+    return reply([...table.values()].filter(x=>(!eq('owner_id')||x.owner_id===eq('owner_id'))&&(!eq('id')||x.id===eq('id'))));
   }
   if(p==='/auth/v1/token'){
     authCalls++;
@@ -325,6 +328,23 @@ test('Student email/password registration enforces domain, rate limit, duplicate
   assert.equal(syncRes.status, 200);
   assert.equal(studentProfiles.get(reg.data.user.id).email_verified, false);
 
+  // Profile edits persist across a subsequent sign-in sync; unknown input never changes identity.
+  const edit=await call('student-sync',{ fullName:'Student Profile',program:'BSc',academicYear:'2nd Year',interests:'Digital forensics',skills:'Python',email:'other@gnuindia.org' },{headers:{authorization:'Bearer student-jwt'}});
+  assert.equal(edit.status,200);
+  const again=await call('student-sync',{}, {headers:{authorization:'Bearer student-jwt'}});
+  assert.equal(again.data.profile.full_name,'Student Profile');
+  assert.equal(again.data.profile.department,'BSc');
+  assert.equal(again.data.profile.academic_year,'2nd Year');
+  assert.equal(again.data.profile.research_interests,'Digital forensics');
+  assert.equal(again.data.profile.skills,'Python');
+  assert.equal(again.data.profile.email,'newstudent@gnuindia.org');
+  const upload=await call('paper-submit',{title:'Digital evidence study',abstract:'A synthetic test paper about digital evidence integrity and preservation.',studentAuthors:'Student Profile',program:'BSc',publicationYear:'2026',publicationStatus:'Draft',pdf:{filename:'sample.pdf',mimeType:'application/pdf',contentBase64:Buffer.from('%PDF-1.7\n1 0 obj\n<<>>\nendobj\n%%EOF').toString('base64')}},{headers:{authorization:'Bearer student-jwt'}});
+  assert.equal(upload.status,200);
+  const own=await call('student-me',undefined,{headers:{authorization:'Bearer student-jwt'}});
+  assert.equal(own.data.records.researchPapers[0].id,upload.data.paper.id);
+  assert.equal(own.data.records.researchPapers[0].ownerId,reg.data.user.id);
+  assert.equal(own.data.records.paperFiles.length,1);
+
   // Pre-existing verified student identity is preserved on student-sync
   const legacyId = '33333333-3333-4333-8333-333333333333';
   studentProfiles.set(legacyId, {
@@ -342,5 +362,10 @@ test('Student email/password registration enforces domain, rate limit, duplicate
   assert.equal(legacySync.status, 200);
   assert.equal(studentProfiles.get(legacyId).email_verified, true);
   assert.equal(studentProfiles.get(legacyId).verification_method, 'legacy_otp_verified');
+  const other=await call('student-me',undefined,{headers:{authorization:'Bearer legacy-jwt'}});
+  assert.equal(other.status,200);
+  assert.deepEqual(other.data.records.researchPapers,[]);
+  assert.deepEqual(other.data.records.paperFiles,[]);
+  assert.equal(other.data.profile.email,'legacy@gnuindia.org');
   currentBearerUser = null;
 });

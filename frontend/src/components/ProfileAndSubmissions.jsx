@@ -10,15 +10,25 @@ export function ProfileView({
   onOpenStudentAuth,
   onStudentLogout,
   onUpdateProfile,
+  onOpenSubmissions,
+  dataError,
   submissions = [],
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(user);
 
-  const handleSave = (e) => {
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const handleSave = async (e) => {
     e.preventDefault();
-    onUpdateProfile(draft);
-    setEditing(false);
+    setSaving(true);
+    setSaveError('');
+    try {
+      await onUpdateProfile(draft);
+      setEditing(false);
+    } catch (err) {
+      setSaveError(err.message || 'Unable to save profile.');
+    } finally { setSaving(false); }
   };
 
   const membership = studentRecords?.memberships?.[0] || null;
@@ -35,6 +45,7 @@ export function ProfileView({
         <button
           type="button"
           className="btn btn--secondary btn--sm"
+          disabled={!studentSession || !studentRecords?.profile}
           onClick={() => {
             setDraft(user);
             setEditing((prev) => !prev);
@@ -44,6 +55,7 @@ export function ProfileView({
         </button>
       </div>
 
+      {dataError && <p role="alert">{dataError}</p>}
       <div className="rv-two-col">
         <div className="card">
           {editing ? (
@@ -67,10 +79,15 @@ export function ProfileView({
                   value={draft.department}
                   onChange={(e) => setDraft({ ...draft, department: e.target.value })}
                 >
+                  <option value="">Select program</option>
                   {PROGRAMS.map((p) => (
                     <option key={p} value={p}>{p}</option>
                   ))}
                 </select>
+              </div>
+              <div className="form-field">
+                <label className="form-label" htmlFor="prof-year">Academic Year</label>
+                <input id="prof-year" className="form-input" value={draft.academicYear || ''} onChange={(e)=>setDraft({...draft,academicYear:e.target.value})} />
               </div>
               <div className="form-field">
                 <label className="form-label" htmlFor="prof-int">Research Interests</label>
@@ -92,7 +109,8 @@ export function ProfileView({
                   onChange={(e) => setDraft({ ...draft, skills: e.target.value })}
                 />
               </div>
-              <button type="submit" className="btn btn--primary btn--sm">Save Profile</button>
+              {saveError && <p role="alert">{saveError}</p>}
+              <button type="submit" disabled={saving} className="btn btn--primary btn--sm">{saving ? "Saving..." : "Save Profile"}</button>
             </form>
           ) : (
             <>
@@ -135,6 +153,7 @@ export function ProfileView({
             <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
               Research Papers: <strong>{submissions.length}</strong>
             </p>
+            {studentSession && <button type="button" className="btn btn--primary btn--sm" onClick={onOpenSubmissions}><FilePlus2 size={14} /> My Research Papers</button>}
           </div>
 
           <div className="card">
@@ -162,6 +181,7 @@ export function SubmissionsView({
   studentSession,
   onOpenStudentAuth,
   onPaperSubmitted,
+  dataError,
 }) {
   const [editingId, setEditingId] = useState('');
   const [title, setTitle] = useState('');
@@ -261,7 +281,7 @@ export function SubmissionsView({
         );
       }
       resetForm();
-      onPaperSubmitted?.();
+      await onPaperSubmitted?.();
     } catch (err) {
       setError(err.message || 'Failed to save research paper.');
     } finally {
@@ -271,6 +291,7 @@ export function SubmissionsView({
 
   return (
     <div>
+      {dataError && <p role="alert">{dataError}</p>}
       <h1 style={{ fontSize: '1.75rem', marginBottom: '0.35rem' }}>
         {userRole === 'faculty' ? 'Faculty Research & Review Portal' : 'My Research Papers'}
       </h1>

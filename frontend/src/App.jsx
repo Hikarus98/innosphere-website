@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { ResearchDashboard } from './components/ResearchDashboard';
@@ -42,6 +42,7 @@ import {
   getStudentSession,
   onStudentAuthChange,
   signOutStudent,
+  syncStudentProfile,
 } from './services/studentAuthService';
 
 const DEFAULT_USER = {
@@ -65,10 +66,10 @@ export default function App() {
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalView, setAuthModalView] = useState('login');
 
-  const [currentUser, setCurrentUser] = useState(() => {
-    const saved = persisted?.currentUser;
-    return saved ? { ...DEFAULT_USER, ...saved, role: 'member' } : DEFAULT_USER;
-  });
+  const [currentUser, setCurrentUser] = useState(DEFAULT_USER);
+  const [studentDataError, setStudentDataError] = useState('');
+  const sessionRef = useRef(null);
+  const refreshSeq = useRef(0);
   const [topics, setTopics] = useState(persisted?.topics || INITIAL_TOPICS);
   const [questions, setQuestions] = useState(persisted?.questions || INITIAL_QUESTIONS);
   const [feedItems, setFeedItems] = useState(persisted?.feedItems || INITIAL_FEED_ITEMS);
@@ -89,6 +90,7 @@ export default function App() {
   }, []);
 
   const refreshState = useCallback(async (token = '') => {
+    const seq = ++refreshSeq.current;
     const [data, papers] = await Promise.all([
       fetchBackendState(token),
       fetchResearchPapers(token).catch((err) => {
@@ -97,6 +99,7 @@ export default function App() {
       }),
     ]);
 
+    if (seq !== refreshSeq.current) return;
     if (data?.ok) {
       setBackendConnected(true);
       if (data.submissions) setSubmissions(data.submissions);
@@ -127,89 +130,92 @@ export default function App() {
     }
   }, []);
 
+  const loadStudentData = useCallback(async (session) => {
+    if (!session?.accessToken) return;
+    const uid = session.user.id;
+    try {
+      let res = await fetchStudentRecords(session.accessToken);
+      if (!res.profile) {
+        await syncStudentProfile(session.accessToken, {});
+        res = await fetchStudentRecords(session.accessToken);
+      }
+      if (sessionRef.current?.user.id !== uid) return;
+      const profile = res.profile;
+      setStudentRecords({ ...res.records, profile });
+      setStudentDataError('');
+      setStudentSession(prev => prev?.user.id === uid
+        ? { ...prev, user: { ...prev.user, emailVerified: Boolean(res.student?.emailVerified) } }
+        : prev);
+      setCurrentUser(prev => ({
+        name: profile.full_name || session.user.fullName || session.user.email.split('@')[0],
+        email: session.user.email,
+        department: profile.department || '',
+        academicYear: profile.academic_year || '',
+        interests: profile.research_interests || '',
+        skills: profile.skills || '',
+        role: prev.role === 'admin' ? 'admin' : res.student?.role === 'faculty' && res.student?.emailVerified ? 'faculty' : 'member',
+      }));
+    } catch (err) {
+      if (sessionRef.current?.user.id === uid) setStudentDataError(err.message || 'Unable to load your profile and papers. Please retry.');
+    }
+  }, []);
+
+  const acceptStudentSession = useCallback((session) => {
+    const uid = session?.user.id;
+    const changed = sessionRef.current?.user.id !== uid;
+    sessionRef.current = session;
+    setStudentSession(session);
+    if (changed || !session) {
+      setStudentRecords(null);
+      setStudentDataError('');
+      setResearchPapers([]);
+      setSubmissions([]);
+      setCurrentUser(prev => prev.role === 'admin' ? prev : session
+        ? { name: session.user.fullName || session.user.email.split('@')[0], email: session.user.email,
+            department: '', academicYear: '', interests: '', skills: '', role: 'member' }
+        : DEFAULT_USER);
+    }
+    if (session?.accessToken) loadStudentData(session);
+    refreshState(session?.accessToken || '');
+  }, [loadStudentData, refreshState]);
+
+  const saveStudentProfile = async (draft) => {
+    const session = sessionRef.current;
+    if (!session?.accessToken) throw new Error('Sign in to save your profile.');
+    await syncStudentProfile(session.accessToken, {
+      fullName: draft.name, program: draft.department, academicYear: draft.academicYear,
+      interests: draft.interests, skills: draft.skills,
+    });
+    await loadStudentData(session);
+    showToast('Profile saved');
+  };
+
   useEffect(() => {
     let active = true;
-
-    getStudentSession().then((session) => {
+    const unsubscribe = onStudentAuthChange((session, event) => {
       if (!active) return;
-      setStudentSession(session);
-      if (session?.accessToken) {
-        fetchStudentRecords(session.accessToken)
-          .then((res) => {
-            if (!active) return;
-            setStudentRecords(res.records);
-            if (res.student?.role === 'faculty') {
-              setCurrentUser((prev) => ({ ...prev, role: prev.role === 'admin' ? 'admin' : 'faculty' }));
-            }
-          })
-          .catch(() => {});
-      }
-      refreshState(session?.accessToken || '');
-    });
-
-    const unsubStudent = onStudentAuthChange((session, event) => {
-      setStudentSession(session);
+      acceptStudentSession(session);
       if (event === 'PASSWORD_RECOVERY') {
         setAuthModalView('recovery');
         setAuthModalOpen(true);
       }
-      if (session?.accessToken) {
-        setCurrentUser((prev) => ({
-          ...prev,
-          name: session.user.fullName || session.user.email.split('@')[0],
-          email: session.user.email,
-        }));
-        fetchStudentRecords(session.accessToken)
-          .then((res) => {
-            setStudentRecords(res.records);
-            if (res.student) {
-              setStudentSession((prev) =>
-                prev
-                  ? {
-                      ...prev,
-                      user: {
-                        ...prev.user,
-                        emailVerified: Boolean(res.student.emailVerified),
-                      },
-                    }
-                  : prev
-              );
-            }
-            if (res.student?.role === 'faculty' && res.student?.emailVerified) {
-              setCurrentUser((prev) => ({ ...prev, role: prev.role === 'admin' ? 'admin' : 'faculty' }));
-            }
-          })
-          .catch(() => {});
-        refreshState(session.accessToken);
-      } else {
-        setStudentRecords(null);
-      }
     });
-
-    getAdminSession().then((session) => {
+    getStudentSession().then(session => {
+      if (active && !sessionRef.current) acceptStudentSession(session);
+    }).catch(() => {});
+    getAdminSession().then(session => {
       if (active && session?.authenticated) {
-        setCurrentUser((prev) => ({ ...prev, role: 'admin' }));
+        setCurrentUser(prev => ({ ...prev, role: 'admin' }));
         refreshState();
       }
-    });
-
-    return () => {
-      active = false;
-      unsubStudent();
-    };
-  }, [refreshState]);
+    }).catch(() => {});
+    return () => { active = false; unsubscribe(); };
+  }, [acceptStudentSession, refreshState]);
 
   useEffect(() => {
-    savePersistedState({
-      currentUser: { ...currentUser, role: 'member' },
-      topics,
-      questions,
-      feedItems,
-      discussions,
-      events,
-      submissions,
-    });
-  }, [currentUser, topics, questions, feedItems, discussions, events, submissions]);
+    // Do not persist personal profile data or private submission records to shared browsers.
+    savePersistedState({ currentUser: DEFAULT_USER, topics, questions, feedItems, discussions, events, submissions: [] });
+  }, [topics, questions, feedItems, discussions, events]);
 
   const navigateToSection = (sectionId) => {
     setViewMode('universe');
@@ -220,9 +226,7 @@ export default function App() {
 
   const handleStudentLogout = async () => {
     await signOutStudent();
-    setStudentSession(null);
-    setStudentRecords(null);
-    setCurrentUser((prev) => (prev.role === 'admin' ? prev : { ...DEFAULT_USER, role: 'member' }));
+    acceptStudentSession(null);
     showToast('Signed out of university account');
     refreshState('');
   };
@@ -277,9 +281,10 @@ export default function App() {
           setAuthModalView('login');
         }}
         onStudentAuthenticated={(session) => {
-          setStudentSession(session);
-          showToast(`Signed in as ${session.user.email}`);
-          refreshState(session.accessToken);
+          acceptStudentSession(session);
+          setViewMode('platform');
+          setPlatformTab('profile');
+          showToast('Signed in to your university account');
         }}
         onAdminAuthenticated={async () => {
           setCurrentUser((prev) => ({ ...prev, role: 'admin' }));
@@ -326,9 +331,7 @@ export default function App() {
             onOpenAuthModal={() => setAuthModalOpen(true)}
             onMembershipSubmitted={() => {
               if (studentSession?.accessToken) {
-                fetchStudentRecords(studentSession.accessToken)
-                  .then((res) => setStudentRecords(res.records))
-                  .catch(() => {});
+                loadStudentData(studentSession);
               }
             }}
           />
@@ -444,17 +447,15 @@ export default function App() {
 
               {platformTab === 'submissions' && (
                 <SubmissionsView
-                  submissions={studentRecords?.researchPapers || researchPapers}
+                  submissions={studentSession ? studentRecords?.researchPapers || [] : []}
                   userRole={currentUser.role}
                   studentSession={studentSession}
                   onOpenStudentAuth={() => setAuthModalOpen(true)}
-                  onPaperSubmitted={() => {
-                    if (studentSession?.accessToken) {
-                      fetchStudentRecords(studentSession.accessToken)
-                        .then((res) => setStudentRecords(res.records))
-                        .catch(() => {});
-                    }
-                    refreshState(studentSession?.accessToken || '');
+                  key={studentSession?.user.id || 'guest'}
+                  dataError={studentDataError}
+                  onPaperSubmitted={async () => {
+                    if (studentSession?.accessToken) await loadStudentData(studentSession);
+                    await refreshState(studentSession?.accessToken || '');
                   }}
                 />
               )}
@@ -469,7 +470,10 @@ export default function App() {
                     setAuthModalOpen(true);
                   }}
                   onStudentLogout={handleStudentLogout}
-                  onUpdateProfile={setCurrentUser}
+                  key={studentSession?.user.id || 'guest'}
+                  onUpdateProfile={saveStudentProfile}
+                  onOpenSubmissions={() => setPlatformTab('submissions')}
+                  dataError={studentDataError}
                   submissions={studentRecords?.researchPapers || []}
                 />
               )}

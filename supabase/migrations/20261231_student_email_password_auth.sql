@@ -23,6 +23,10 @@ begin
     add column if not exists verification_method text not null default 'unverified';
   alter table public.student_profiles
     add column if not exists verified_at timestamptz;
+  alter table public.student_profiles
+    add column if not exists research_interests text not null default '';
+  alter table public.student_profiles
+    add column if not exists skills text not null default '';
 
   if not v_col_exists then
     -- Preserve only matching, actually confirmed legacy Auth identities.
