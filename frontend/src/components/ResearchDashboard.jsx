@@ -19,9 +19,12 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { CLUB_INFO } from '../data/siteData';
+import { ResearchDomainCards } from './ResearchDomains';
+import { researchDomainLabel } from '../data/researchDomains';
 
 const SIDEBAR_ITEMS = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { id: 'domains', label: 'Research Domains', icon: Compass },
   { id: 'topics', label: 'Research Topics', icon: Compass },
   { id: 'feed', label: 'Research Library', icon: Library },
   { id: 'submissions', label: 'My Submissions', icon: FolderKanban },
@@ -45,6 +48,7 @@ export function ResearchDashboard({
   globalSearch,
   onGlobalSearchChange,
   onJumpToEra,
+  onOpenDomain,
   onToggleLike,
   onToggleBookmark,
   onShareItem,
@@ -167,7 +171,7 @@ export function ResearchDashboard({
                   {CLUB_INFO.name} &bull; ResearchVerse Platform
                 </span>
                 <h1 style={{ fontSize: 'clamp(1.6rem, 3vw, 2.25rem)', marginBottom: '0.55rem' }}>
-                  Explore the Past. Understand the Present. Invent the Future.
+                  Choose a Research Field. Discover Ideas. Build the Future.
                 </h1>
                 <p style={{ color: 'var(--text-secondary)', fontSize: '0.96rem' }}>
                   Discover interdisciplinary topics, collaborate on student research, and submit
@@ -185,64 +189,14 @@ export function ResearchDashboard({
                 <button
                   type="button"
                   className="btn btn--secondary btn--sm"
-                  onClick={() => onSelectTab('topics')}
+                  onClick={() => onOpenDomain(null)}
                 >
-                  Explore Topics
+                  Explore Research Domains
                 </button>
               </div>
             </div>
 
-            {/* Three Exploration Environments */}
-            <div className="rv-env-grid">
-              {[
-                {
-                  id: 'past',
-                  title: '01. The Past',
-                  subtitle: 'Discover the Origins',
-                  desc: 'Historical discoveries, classical knowledge & foundational research.',
-                  accent: '#fbbf24',
-                },
-                {
-                  id: 'present',
-                  title: '02. The Present',
-                  subtitle: "Understand Today's World",
-                  desc: 'Modern AI, engineering labs, contemporary scientific breakthroughs.',
-                  accent: '#38bdf8',
-                },
-                {
-                  id: 'future',
-                  title: '03. The Future',
-                  subtitle: "Imagine What's Next",
-                  desc: 'Speculative research, space-inspired systems & frontier prototypes.',
-                  accent: '#c084fc',
-                },
-              ].map((env) => (
-                <article key={env.id} className="card card--interactive">
-                  <span
-                    style={{
-                      fontSize: '0.76rem',
-                      fontWeight: 700,
-                      letterSpacing: '0.08em',
-                      color: env.accent,
-                      textTransform: 'uppercase',
-                    }}
-                  >
-                    {env.title}
-                  </span>
-                  <h2 style={{ fontSize: '1.18rem', margin: '0.4rem 0' }}>{env.subtitle}</h2>
-                  <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginBottom: '1rem' }}>
-                    {env.desc}
-                  </p>
-                  <button
-                    type="button"
-                    className="btn btn--ghost"
-                    onClick={() => onJumpToEra(env.id)}
-                  >
-                    Enter 2.5D Environment <ArrowRight size={15} />
-                  </button>
-                </article>
-              ))}
-            </div>
+            <ResearchDomainCards onOpenDomain={onOpenDomain} />
 
             {/* Platform Analytics (Honest empty/session state — no invented numbers) */}
             <div className="rv-stat-grid" aria-label="Platform Statistics">
@@ -281,7 +235,7 @@ export function ResearchDashboard({
                     <article key={item.id} className="card">
                       <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem', marginBottom: '0.5rem' }}>
                         <span className="badge">{item.type}</span>
-                        <span className="badge badge--placeholder">{item.era}</span>
+                        <span className="badge badge--placeholder">{researchDomainLabel(item)}</span>
                       </div>
                       <h3 style={{ fontSize: '1.04rem', marginBottom: '0.45rem' }}>{item.title}</h3>
                       <p style={{ color: 'var(--text-secondary)', fontSize: '0.88rem', marginBottom: '0.9rem' }}>
