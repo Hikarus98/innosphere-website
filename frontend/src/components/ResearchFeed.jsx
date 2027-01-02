@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Bookmark, ExternalLink, Heart, MessageSquare, Share2 } from 'lucide-react';
-import { ERAS } from '../data/researchData';
+import { RESEARCH_DOMAINS, matchesResearchDomain, researchDomainLabel } from '../data/researchDomains';
 
 const FEED_TYPES = ['All', 'Research Papers', 'Student Projects', 'Innovation Showcase'];
 
@@ -13,15 +13,15 @@ export function ResearchFeed({
   onShareItem,
 }) {
   const [activeType, setActiveType] = useState('All');
-  const [activeEra, setActiveEra] = useState('All');
+  const [activeDomain, setActiveDomain] = useState('All');
   const [commentDraft, setCommentDraft] = useState({});
 
   const q = searchQuery.trim().toLowerCase();
   const filtered = feedItems.filter((item) => {
     if (activeType !== 'All' && item.type !== activeType) return false;
-    if (activeEra !== 'All' && item.era !== activeEra) return false;
+    if (!matchesResearchDomain(item, activeDomain)) return false;
     if (!q) return true;
-    return [item.title, item.abstract, item.domain, ...(item.authors || [])]
+    return [item.title, item.abstract, item.domain, researchDomainLabel(item), ...(item.authors || [])]
       .join(' ')
       .toLowerCase()
       .includes(q);
@@ -56,16 +56,13 @@ export function ResearchFeed({
 
         <select
           className="form-select"
-          aria-label="Filter feed by era"
+          aria-label="Filter feed by research domain"
           style={{ width: 'auto' }}
-          value={activeEra}
-          onChange={(e) => setActiveEra(e.target.value)}
+          value={activeDomain}
+          onChange={(e) => setActiveDomain(e.target.value)}
         >
-          {ERAS.map((era) => (
-            <option key={era} value={era}>
-              Era: {era}
-            </option>
-          ))}
+          <option value="All">All Research Domains</option>
+          {RESEARCH_DOMAINS.map((domain) => <option key={domain.id} value={domain.id}>{domain.title}</option>)}
         </select>
       </div>
 
@@ -79,7 +76,7 @@ export function ResearchFeed({
             <article key={item.id} className="card">
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem', marginBottom: '0.6rem' }}>
                 <span className="badge">{item.type}</span>
-                <span className="badge badge--placeholder">{item.era}</span>
+                <span className="badge badge--placeholder">{researchDomainLabel(item)}</span>
               </div>
 
               <h2 style={{ fontSize: '1.12rem', marginBottom: '0.45rem' }}>{item.title}</h2>

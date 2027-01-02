@@ -2,6 +2,7 @@ import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { ResearchDashboard } from './components/ResearchDashboard';
+import { ResearchDomains } from './components/ResearchDomains';
 import { TopicsExplorer } from './components/TopicsExplorer';
 import { ResearchFeed } from './components/ResearchFeed';
 import { CommunityHub } from './components/CommunityHub';
@@ -58,6 +59,9 @@ export default function App() {
 
   const [viewMode, setViewMode] = useState('universe'); // 'universe' | 'platform'
   const [platformTab, setPlatformTab] = useState('dashboard');
+  const [domainId, setDomainId] = useState(null);
+  const [topicDomain, setTopicDomain] = useState('All');
+  const [communityDomain, setCommunityDomain] = useState('All');
   const [globalSearch, setGlobalSearch] = useState('');
   const [toastMessage, setToastMessage] = useState('');
 
@@ -371,7 +375,13 @@ export default function App() {
           >
             <ResearchDashboard
               activeTab={platformTab}
-              onSelectTab={setPlatformTab}
+              onSelectTab={(tab) => {
+                if (tab === 'domains') setDomainId(null);
+                if (tab === 'topics') setTopicDomain('All');
+                if (tab === 'community') setCommunityDomain('All');
+                setPlatformTab(tab);
+              }}
+              onOpenDomain={(id) => { setGlobalSearch(''); setDomainId(id); setPlatformTab('domains'); }}
               currentUser={currentUser}
               onToggleRole={handleToggleRole}
               backendConnected={backendConnected}
@@ -403,11 +413,22 @@ export default function App() {
               }}
               onOpenSubmitModal={() => setPlatformTab('submissions')}
             >
+              {platformTab === 'domains' && (
+                <ResearchDomains domainId={domainId} onOpenDomain={setDomainId} onSelectTab={setPlatformTab}
+                  onOpenTopics={(id) => { setGlobalSearch(''); setTopicDomain(id); setPlatformTab('topics'); }}
+                  onOpenCommunity={(id) => { setGlobalSearch(''); setCommunityDomain(id); setPlatformTab('community'); }}
+                  papers={researchPapers} projects={projects} events={events}
+                  studentToken={studentSession?.accessToken || ''} loading={papersLoading} error={papersError}
+                  onPaperStatsUpdated={() => refreshState(studentSession?.accessToken || '')}
+                />
+              )}
+
               {platformTab === 'topics' && (
                 <TopicsExplorer
                   topics={topics}
                   questions={questions}
-                  initialEra="All"
+                  key={topicDomain}
+                  initialDomain={topicDomain}
                   searchQuery={globalSearch}
                   onAddQuestionContribution={async (questionId, text) => {
                     setQuestions((prev) =>
@@ -436,10 +457,13 @@ export default function App() {
               {platformTab === 'community' && (
                 <CommunityHub
                   discussions={discussions}
+                  key={communityDomain}
+                  initialDomain={communityDomain}
                   searchQuery={globalSearch}
                   onCreateDiscussion={async (payload) => {
                     const serverThread = await createDiscussionOnServer({ ...payload, author: currentUser.name });
                     if (serverThread) setDiscussions((prev) => [serverThread, ...prev]);
+                    return Boolean(serverThread);
                   }}
                   onAddReply={async (threadId, text) => addDiscussionReplyOnServer({ threadId, author: currentUser.name, text })}
                 />

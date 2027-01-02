@@ -462,3 +462,19 @@
   outline: 2px solid #38bdf8;
   outline-offset: 2px;
 }
+
+/* Interdisciplinary research domains: responsive to the dashboard's available width. */
+.rv-domain-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 225px), 1fr));
+  gap: 1rem;
+}
+.rv-domain-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: .65rem;
+}
+.rv-domain-card h3 { font-size: 1.08rem; line-height: 1.35; }
+.rv-domain-card p { color: var(--text-secondary); font-size: .9rem; flex: 1; }
+.rv-domain-card button { margin-top: auto; }

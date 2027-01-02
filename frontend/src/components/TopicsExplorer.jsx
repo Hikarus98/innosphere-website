@@ -1,17 +1,15 @@
 import { useMemo, useState } from 'react';
 import { BookOpen, HelpCircle, MessageSquarePlus, Tag } from 'lucide-react';
-import { DOMAINS } from '../data/siteData';
-import { ERAS } from '../data/researchData';
+import { RESEARCH_DOMAINS, matchesResearchDomain, researchDomainLabel } from '../data/researchDomains';
 
 export function TopicsExplorer({
   topics,
   questions,
-  initialEra = 'All',
+  initialDomain = 'All',
   searchQuery = '',
   onAddQuestionContribution,
 }) {
-  const [selectedEra, setSelectedEra] = useState(initialEra);
-  const [selectedDomain, setSelectedDomain] = useState('All');
+  const [selectedDomain, setSelectedDomain] = useState(initialDomain);
   const [sortBy, setSortBy] = useState('popular');
   const [activeTopicId, setActiveTopicId] = useState(topics[0]?.id || null);
   const [contributionDraft, setContributionDraft] = useState({});
@@ -20,10 +18,9 @@ export function TopicsExplorer({
     const q = searchQuery.trim().toLowerCase();
     return topics
       .filter((t) => {
-        if (selectedEra !== 'All' && t.era !== selectedEra) return false;
-        if (selectedDomain !== 'All' && t.domain !== selectedDomain) return false;
+        if (!matchesResearchDomain(t, selectedDomain)) return false;
         if (!q) return true;
-        return [t.title, t.description, t.domain, t.era, ...t.tags]
+        return [t.title, t.description, t.domain, researchDomainLabel(t), ...(t.tags || [])]
           .join(' ')
           .toLowerCase()
           .includes(q);
@@ -33,7 +30,7 @@ export function TopicsExplorer({
           ? b.popularity - a.popularity
           : b.createdAt.localeCompare(a.createdAt)
       );
-  }, [topics, selectedEra, selectedDomain, sortBy, searchQuery]);
+  }, [topics, selectedDomain, sortBy, searchQuery]);
 
   const activeTopic =
     filteredTopics.find((t) => t.id === activeTopicId) || filteredTopics[0] || null;
@@ -49,7 +46,7 @@ export function TopicsExplorer({
           Research Topics &amp; Questions
         </h1>
         <p style={{ color: 'var(--text-secondary)', fontSize: '0.94rem' }}>
-          Explore structured topics across eras, inspect research backgrounds, and contribute to
+          Explore structured topics across research domains, inspect research backgrounds, and contribute to
           open questions.
         </p>
       </div>
@@ -64,21 +61,6 @@ export function TopicsExplorer({
           marginBottom: '1.5rem',
         }}
       >
-        <div className="filter-tabs" role="tablist" aria-label="Filter by era" style={{ marginBottom: 0 }}>
-          {ERAS.map((era) => (
-            <button
-              key={era}
-              type="button"
-              role="tab"
-              aria-selected={selectedEra === era}
-              className={`filter-tab ${selectedEra === era ? 'filter-tab--active' : ''}`}
-              onClick={() => setSelectedEra(era)}
-            >
-              {era}
-            </button>
-          ))}
-        </div>
-
         <select
           className="form-select"
           aria-label="Filter by research domain"
@@ -87,8 +69,8 @@ export function TopicsExplorer({
           onChange={(e) => setSelectedDomain(e.target.value)}
         >
           <option value="All">All Research Domains</option>
-          {DOMAINS.map((d) => (
-            <option key={d.id} value={d.title}>
+          {RESEARCH_DOMAINS.map((d) => (
+            <option key={d.id} value={d.id}>
               {d.title}
             </option>
           ))}
@@ -129,8 +111,7 @@ export function TopicsExplorer({
                   onClick={() => setActiveTopicId(topic.id)}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem', marginBottom: '0.5rem' }}>
-                    <span className="badge">{topic.era}</span>
-                    <span className="badge badge--placeholder">{topic.domain}</span>
+                    <span className="badge">{researchDomainLabel(topic)}</span>
                   </div>
                   <h2 style={{ fontSize: '1.08rem', marginBottom: '0.45rem' }}>{topic.title}</h2>
                   <p style={{ color: 'var(--text-secondary)', fontSize: '0.88rem', marginBottom: '0.75rem' }}>

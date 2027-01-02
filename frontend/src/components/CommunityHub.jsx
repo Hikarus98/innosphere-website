@@ -1,21 +1,24 @@
 import { useState } from 'react';
 import { MessageSquare, PlusCircle, Send, Users } from 'lucide-react';
-import { DOMAINS } from '../data/siteData';
+import { RESEARCH_DOMAINS, getResearchDomain, matchesResearchDomain } from '../data/researchDomains';
 
 export function CommunityHub({
   discussions,
+  initialDomain = 'All',
   searchQuery = '',
   onCreateDiscussion,
   onAddReply,
 }) {
   const [title, setTitle] = useState('');
-  const [domain, setDomain] = useState(DOMAINS[0].title);
+  const [domain, setDomain] = useState(getResearchDomain(initialDomain)?.title || RESEARCH_DOMAINS[0].title);
+  const [filterDomain, setFilterDomain] = useState(initialDomain);
   const [category, setCategory] = useState('Discussion');
   const [body, setBody] = useState('');
   const [replyDraft, setReplyDraft] = useState({});
 
   const q = searchQuery.trim().toLowerCase();
   const filtered = discussions.filter((d) => {
+    if (!matchesResearchDomain(d, filterDomain)) return false;
     if (!q) return true;
     return [d.title, d.body, d.domain, d.category, d.author]
       .join(' ')
@@ -47,6 +50,10 @@ export function CommunityHub({
         </p>
       </div>
 
+      <select className="form-select" aria-label="Filter collaboration by domain" style={{width: "auto", maxWidth: "100%", marginBottom: "1rem"}} value={filterDomain} onChange={(e) => setFilterDomain(e.target.value)}>
+        <option value="All">All Research Domains</option>
+        {RESEARCH_DOMAINS.map((d) => <option key={d.id} value={d.id}>{d.title}</option>)}
+      </select>
       <div className="rv-two-col">
         <div style={{ display: 'grid', gap: '1rem', alignContent: 'start' }}>
           {filtered.length === 0 ? (
@@ -156,7 +163,7 @@ export function CommunityHub({
                 value={domain}
                 onChange={(e) => setDomain(e.target.value)}
               >
-                {DOMAINS.map((d) => (
+                {RESEARCH_DOMAINS.map((d) => (
                   <option key={d.id} value={d.title}>
                     {d.title}
                   </option>
